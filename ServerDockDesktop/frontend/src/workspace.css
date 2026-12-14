@@ -1,0 +1,249 @@
+.page-stack {
+  display: flex;
+  flex-flow: column;
+  gap: 16px;
+  min-height: 100%;
+}
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+.page-title h1 {
+  margin-right: auto;
+  flex: none;
+}
+.page-title > span {
+  color: var(--muted);
+}
+.search,
+.filebar form {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.search svg,
+.filebar form svg {
+  position: absolute;
+  left: 11px;
+  color: var(--muted);
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+.search input[type='search'],
+.filebar form input:not([type='checkbox']) {
+  padding-left: 34px;
+  width: 100%;
+  font-size: 13px;
+}
+.search {
+  width: min(245px, 34%);
+}
+.listing {
+  display: flex;
+  flex-flow: column;
+  overflow: hidden;
+}
+.filebar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  border-bottom: var(--separator);
+}
+.filebar form {
+  flex: 1;
+  margin: 0 5px;
+}
+.filebar form input:not([type='checkbox']) {
+  background: var(--bar);
+  font-family: Consolas, 'DejaVu Sans Mono', monospace;
+}
+.table-wrap {
+  overflow: auto;
+  max-height: calc(100vh - 243px);
+  min-height: 150px;
+}
+table {
+  font-size: 13.5px;
+  border-spacing: 0;
+  width: 100%;
+  text-align: left;
+  table-layout: fixed;
+}
+th,
+td {
+  height: 45px;
+  padding: 0 15px;
+  border-bottom: var(--separator);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+th {
+  height: 39px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--muted);
+  background: var(--bar);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+tbody tr:hover td {
+  background: var(--bar);
+}
+td .actions {
+  justify-content: flex-start;
+}
+td .icon-button {
+  width: 31px;
+  height: 31px;
+}
+.size {
+  width: 118px;
+  text-align: right;
+}
+.modified {
+  width: 166px;
+}
+.row-actions {
+  width: 107px;
+}
+.state {
+  width: 140px;
+}
+.number {
+  width: 105px;
+}
+.file-name,
+.listing-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.file-name svg {
+  width: 19px;
+  height: 19px;
+  color: var(--muted);
+}
+.file-name svg.blue {
+  fill: var(--blue);
+  color: var(--blue);
+}
+.listing-foot {
+  justify-content: space-between;
+  border-top: var(--separator);
+  padding: 12px 16px;
+}
+.listing > .notice {
+  margin: 8px 12px;
+}
+.status-line {
+  background: var(--selected);
+  color: var(--accent);
+  padding: 10px 15px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.status-line button {
+  margin-left: auto;
+}
+.profile {
+  display: flex;
+  align-items: center;
+  padding: 14px 18px;
+  gap: 17px;
+}
+.profile + .profile {
+  border-top: var(--separator);
+}
+.profile .host-button {
+  display: flex;
+  flex: 0 1 40%;
+  justify-content: flex-start;
+  text-align: left;
+  height: auto;
+  background: none;
+  border: none;
+  padding: 6px;
+  gap: 14px;
+}
+.host-button svg {
+  color: var(--accent);
+  width: 21px;
+  height: 21px;
+}
+.profile-details {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 2px;
+  font-size: 13px;
+}
+.profile .actions {
+  margin-left: auto;
+}
+.terminal {
+  height: 100%;
+}
+.console {
+  min-height: 280px;
+  flex: 1;
+  background: #11232b;
+  border-radius: 12px;
+  padding: 16px;
+  position: relative;
+}
+.xterm-host,
+.xterm-host > .xterm {
+  height: 100%;
+}
+.terminal-start {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  background: #11232b;
+  color: #dcebee;
+  border-radius: inherit;
+}
+.terminal .caption {
+  max-width: none;
+}
+@media (max-width: 970px) {
+  .modified {
+    width: 140px;
+  }
+  .row-actions {
+    width: 92px;
+  }
+  .size {
+    width: 95px;
+  }
+  .number {
+    width: 77px;
+  }
+  td,
+  th {
+    padding-inline: 10px;
+  }
+  .profile {
+    padding: 12px;
+  }
+  .profile > .indicator {
+    display: none;
+  }
+  .profile .host-button {
+    gap: 9px;
+  }
+}

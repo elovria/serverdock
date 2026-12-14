@@ -9,9 +9,12 @@ import (
 	"io"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -79,6 +82,11 @@ func fixtureSSH(t *testing.T) (Profile, *atomic.Int32) {
 								}
 								req.Reply(true, nil)
 								input, _ := io.ReadAll(ch)
+								if string(input) == CollectScript {
+									_, _ = io.WriteString(ch, first)
+									_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{0}))
+									return
+								}
 								if string(input) == "long" {
 									_, _ = io.Copy(io.Discard, ch)
 									time.Sleep(250 * time.Millisecond)
@@ -157,6 +165,9 @@ func TestHostVerificationAndCommand(t *testing.T) {
 	}
 }
 
+// The test SSH server exposes the guest temp directory using SFTP paths.
+func fixturePath(local string) string { return path.Join("/", filepath.ToSlash(local)) }
+
 func TestSFTPNoOverwriteAndBinary(t *testing.T) {
 	p, _ := fixtureSSH(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -170,17 +181,17 @@ func TestSFTPNoOverwriteAndBinary(t *testing.T) {
 	if err := os.WriteFile(src, payload, 0600); err != nil {
 		t.Fatal(err)
 	}
-	remote, err := Upload(ctx, p, src, dir)
+	remote, err := Upload(ctx, p, src, fixturePath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(src, []byte("must not replace"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Upload(ctx, p, src, dir); !errors.Is(err, ErrExists) {
+	if _, err := Upload(ctx, p, src, fixturePath(dir)); !errors.Is(err, ErrExists) {
 		t.Fatal(err)
 	}
-	entries, err := ListFiles(ctx, p, dir)
+	entries, err := ListFiles(ctx, p, fixturePath(dir))
 	if err != nil || len(entries.Entries) != 1 || entries.Entries[0].Path != remote {
 		t.Fatal("listing", entries, err)
 	}
@@ -195,15 +206,21 @@ func TestSFTPNoOverwriteAndBinary(t *testing.T) {
 	if err := Download(ctx, p, remote, out); !errors.Is(err, ErrExists) {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(remote, filepath.Join(dir, "link")); err != nil {
-		t.Fatal(err)
-	}
-	if err := Download(ctx, p, filepath.Join(dir, "link"), out+".new"); !errors.Is(err, ErrRegular) {
-		t.Fatal(err)
-	}
+	t.Run("reject symlinks", func(t *testing.T) {
+		link := filepath.Join(dir, "link")
+		if err := os.Symlink(filepath.Join(dir, filepath.Base(src)), link); err != nil {
+			if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(1314)) {
+				t.Skip("Windows did not grant permission to create symlinks")
+			}
+			t.Fatal(err)
+		}
+		if err := Download(ctx, p, fixturePath(link), out+".new"); !errors.Is(err, ErrRegular) {
+			t.Fatal(err)
+		}
+	})
 	alreadyCancelled, cancelNow := context.WithCancel(ctx)
 	cancelNow()
-	if _, err = Upload(alreadyCancelled, p, src, dir); err == nil {
+	if _, err = Upload(alreadyCancelled, p, src, fixturePath(dir)); err == nil {
 		t.Fatal("ignored cancellation")
 	}
 	if pending, _ := filepath.Glob(filepath.Join(dir, ".serverdock-*")); len(pending) > 0 {
@@ -252,7 +269,7 @@ func TestCancelDuringUpload(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { _, err := Upload(ctx, p, src, target); done <- err }()
+	go func() { _, err := Upload(ctx, p, src, fixturePath(target)); done <- err }()
 	for {
 		select {
 		case err := <-done:
@@ -271,5 +288,38 @@ func TestCancelDuringUpload(t *testing.T) {
 				return
 			}
 		}
+	}
+}
+
+func TestSamplingReusesOnlyVerifiedSession(t *testing.T) {
+	p, auth := fixtureSSH(t)
+	p.HasLoginSecret = true
+	p.Provider = "Generic Linux"
+	vault := memoryVault{}
+	store := NewStore(t.TempDir(), vault)
+	s, err := store.Save(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sampler := new(Sampler)
+	defer sampler.Close()
+	op, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	if _, err = sampler.SampleStored(op, store, s); err != nil {
+		t.Fatal(err)
+	}
+	delete(vault, s.Revision)
+	sampler.last.Timestamp = sampler.last.Timestamp.Add(-time.Second)
+	if _, err = sampler.SampleStored(op, store, s); err != nil {
+		t.Fatalf("unexpected second credential read: %v", err)
+	}
+	if auth.Load() != 1 {
+		t.Fatalf("%d authentications", auth.Load())
+	}
+	if err = store.Delete(s.ID, s.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = sampler.SampleStored(op, store, s); !errors.Is(err, ErrChanged) || sampler.client != nil {
+		t.Fatal("deleted profile retained an active sampler", err)
 	}
 }

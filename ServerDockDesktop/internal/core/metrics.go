@@ -212,13 +212,26 @@ func (s *Sampler) reset() {
 	s.last = counters{}
 }
 func (s *Sampler) Close() { s.mu.Lock(); defer s.mu.Unlock(); s.reset() }
-func (s *Sampler) Sample(ctx context.Context, p Profile) (m Metrics, err error) {
+
+// SampleStored checks the selected revision on every refresh, but opens the
+// system keyring only for a new SSH connection. Never cache passphrases here.
+func (s *Sampler) SampleStored(ctx context.Context, store *Store, server Server) (Metrics, error) {
+	if err := store.check(server); err != nil {
+		s.Close()
+		return Metrics{}, err
+	}
+	return s.sample(ctx, server, func() (Profile, error) { return store.Resolve(server) })
+}
+func (s *Sampler) Sample(ctx context.Context, p Profile) (Metrics, error) {
+	return s.sample(ctx, p.Server, func() (Profile, error) { return p, nil })
+}
+func (s *Sampler) sample(ctx context.Context, server Server, resolve func() (Profile, error)) (m Metrics, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ctx.Err() != nil {
 		return Metrics{}, ctx.Err()
 	}
-	if s.client != nil && s.server == p.Server && time.Since(s.last.Timestamp) < 800*time.Millisecond {
+	if s.client != nil && s.server == server && time.Since(s.last.Timestamp) < 800*time.Millisecond {
 		return s.last.Metrics, nil
 	}
 	defer func() {
@@ -226,9 +239,13 @@ func (s *Sampler) Sample(ctx context.Context, p Profile) (m Metrics, err error) 
 			s.reset()
 		}
 	}()
-	if s.client == nil || s.server != p.Server || time.Since(s.last.Timestamp) > time.Minute {
+	if s.client == nil || s.server != server || time.Since(s.last.Timestamp) > time.Minute {
 		s.reset()
-		s.server = p.Server
+		s.server = server
+		p, e := resolve()
+		if e != nil {
+			return Metrics{}, e
+		}
 		s.client, err = Dial(ctx, p)
 		if err != nil {
 			return Metrics{}, err

@@ -244,17 +244,23 @@ func (s *Store) getSecrets(server Server) (Secrets, error) {
 	return secret, nil
 }
 
-func (s *Store) Resolve(server Server) (Profile, error) {
+func (s *Store) check(server Server) error {
 	list, err := s.List()
 	if err != nil {
-		return Profile{}, err
+		return err
 	}
 	current, err := Find(list, server.ID)
 	if err != nil || current != server {
-		return Profile{}, ErrChanged
+		return ErrChanged
 	}
-	secret, err := s.getSecrets(current)
-	return Profile{Server: current, Secrets: secret}, err
+	return nil
+}
+func (s *Store) Resolve(server Server) (Profile, error) {
+	if err := s.check(server); err != nil {
+		return Profile{}, err
+	}
+	secret, err := s.getSecrets(server)
+	return Profile{Server: server, Secrets: secret}, err
 }
 
 // Prepare builds a candidate without touching disk or the credential store.
