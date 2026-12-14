@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=ServerDock
+Comment=Monitor Linux servers, open SSH terminals and transfer files
+Comment[zh_CN]=监控 Linux 服务器，打开 SSH 终端并传输文件
+Exec=/usr/lib/serverdock/ServerDock
+Icon=io.github.elovria.ServerDock
+Type=Application
+Terminal=false
+Categories=Network;RemoteAccess;
+StartupWMClass=io.github.elovria.ServerDock
+Keywords=SSH;SFTP;Linux;Monitoring;

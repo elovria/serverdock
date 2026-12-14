@@ -1,0 +1,22 @@
+ServerDock @VERSION@ · Linux
+
+便携包解压后运行 ./ServerDock。安装 deb 后可从应用菜单启动。
+桌面界面需要 GTK 4 和 WebKitGTK 6.0。凭据默认存入系统 Secret Service。
+没有凭据库时可选择仅保留在本次会话。请从可信渠道核对 SSH 指纹。
+
+Run ./ServerDock from the unpacked portable bundle, or launch ServerDock from the desktop menu after installing the deb.
+The GUI needs GTK 4 and WebKitGTK 6.0. Saved credentials use Secret Service.
+Session-only credentials are available without a keyring. Check SSH fingerprints independently.
+
+Portable
+  ./ServerDock --demo
+  ./bin/serverdock help --json
+  ./bin/serverdock --demo status
+  ./bin/serverdock servers
+
+Debian package
+  /usr/lib/serverdock/ServerDock --demo
+  serverdock help --json
+  serverdock --demo status
+
+https://github.com/elovria/serverdock/blob/main/docs/DESKTOP.md

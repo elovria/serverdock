@@ -1,0 +1,98 @@
+name: ServerDock desktop
+
+on:
+  push:
+    paths: ['ServerDockDesktop/**', 'docs/media/icon.png', '.github/workflows/desktop.yml']
+  pull_request:
+    paths: ['ServerDockDesktop/**', 'docs/media/icon.png', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Test ${{ matrix.system }} x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: linux
+            runner: ubuntu-24.04
+            tags: production,purego
+          - system: windows
+            runner: windows-2025
+            tags: production
+    defaults:
+      run:
+        working-directory: ServerDockDesktop
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: ServerDockDesktop/go.sum
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ServerDockDesktop/frontend/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install Linux runtime on the runner
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 libxtst6 dbus-x11 xvfb xauth xdotool imagemagick desktop-file-utils
+      - name: Build embedded UI, CLI and portable package
+        run: python packaging/build.py --platform ${{ matrix.system }} --arch amd64 --out ../work/packages
+      - name: Check Go modules, application and local SSH fixture
+        shell: bash
+        run: |
+          go mod verify
+          go vet -tags '${{ matrix.tags }}' ./...
+          go test -count=1 -timeout=2m -tags '${{ matrix.tags }}' ./...
+      - name: Check Debian package and render the offline GUI
+        if: runner.os == 'Linux'
+        working-directory: work/packages
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          dpkg-deb -x *.deb extracted
+          desktop-file-validate extracted/usr/share/applications/*.desktop
+          tar -xzf *.tar.gz
+          cmp ServerDock/ServerDock extracted/usr/lib/serverdock/ServerDock
+          cmp ServerDock/bin/serverdock extracted/usr/bin/serverdock
+          ServerDock/bin/serverdock --demo status | jq -e '.demo and (.statuses | length == 2)'
+          xvfb-run -a -s "-screen 0 1440x1000x24 -nolisten tcp" dbus-run-session -- bash ../../ServerDockDesktop/packaging/check-linux.sh
+      - name: Verify ZIP, CLI and desktop window
+        if: runner.os == 'Windows'
+        working-directory: work/packages
+        shell: pwsh
+        run: |
+          $zip = Get-Item *.zip
+          if ((Get-FileHash $zip).Hash -ne (Get-Content SHA256SUMS.txt).Substring(0,64)) { throw "ZIP checksum" }
+          Expand-Archive $zip -DestinationPath .
+          $result = .\ServerDock\bin\serverdock.exe --demo status | ConvertFrom-Json
+          if (!$result.demo -or $result.statuses.Count -ne 2) { throw "CLI demo" }
+          $app = Start-Process '.\ServerDock\ServerDock.exe' -ArgumentList '--demo' -PassThru
+          try {
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "Window exited unexpectedly" }
+              if ($app.MainWindowTitle -eq 'ServerDock') { break }
+            }
+            if ($app.MainWindowTitle -ne 'ServerDock') { throw "Missing ServerDock window" }
+          } finally {
+            if (!$app.HasExited) {
+              $app.CloseMainWindow() | Out-Null
+              $app.WaitForExit(5000) | Out-Null
+            }
+          }

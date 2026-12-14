@@ -1,0 +1,17 @@
+ServerDock @VERSION@ · Windows
+
+解压整个文件夹。运行 ServerDock.exe，点击“体验演示”即可查看离线样例。
+连接真实主机时，请先从可信渠道核对主机指纹。密码和 API 凭据默认存入 Windows 凭据管理器。
+预览包未签名。请从项目发布页下载并核对 SHA-256。运行界面需要 Microsoft Edge WebView2。
+
+Extract the whole folder and run ServerDock.exe. Choose Explore demo for sample data.
+Check SSH fingerprints independently. Saved credentials use Windows Credential Manager.
+This unsigned preview requires Microsoft Edge WebView2 for the GUI. Verify the archive hash before launch.
+
+PowerShell
+  .\ServerDock.exe --demo
+  .\bin\serverdock.exe help --json
+  .\bin\serverdock.exe --demo status
+  .\bin\serverdock.exe servers
+
+https://github.com/elovria/serverdock/blob/main/docs/DESKTOP.md
