@@ -1,5 +1,13 @@
 # ServerDock Development Status
 
+## 1.5.5 / build 21
+
+- [Mac and mobile tour](docs/GALLERY.md), [usage](docs/USAGE.md), [JSON CLI](docs/CLI.md) and [build instructions](docs/BUILDING.md).
+- The macOS project, scheme, products, CLI types, Swift package and test modules use the ServerDock name. Bundle identifiers, App Group, persisted data, Keychain service and legacy launcher path are retained for in-place upgrades.
+- Mac Release and a clean Debug build passed. The 26 XCTest and 111 Swift Testing checks included a temporary loopback SSH server. The 1.5.0 installer was exercised with an isolated copy of the signed app.
+- Six iOS 26.5 simulator tests passed, including SSH, SFTP and file destination checks. Generic arm64 iOS Release compilation passed. No new physical-device install or cloud billing test was performed.
+- The Mac download is signed with Apple Development and is not notarized. Mobile distribution is source only.
+
 ## 2026-11-14 local macOS optimization (1.5.4 / build 20, unreleased)
 
 The macOS widget and Keychain deletion repairs from this development build
