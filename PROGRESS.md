@@ -18,6 +18,10 @@
 - Ubuntu ARM64 连续 300 次中途取消、6 轮延迟回包、15 项核心测试全部通过，Windows ARM64 14 项核心测试通过，跳过原生 Linux 采样和系统未授权的符号链接子项。Mac Go 竞态检测及 vet 通过。将更新工作分支并重跑 GitHub 两个 x64 环境。
 - [GitHub Actions 49304239309](https://github.com/elovria/serverdock/actions/runs/49304239309) 已在 `d1da660` 全部通过。Windows x64 与 Ubuntu 24.04 x64 均完成构建、测试、打包、CLI 和桌面启动检查。临时 Ubuntu 运行器通过 dpkg 安装 deb 后为软件单独加载可选 AppArmor 配置，WebKit 首屏渲染正常。没有更改用户电脑的策略。
 - 用 `git archive` 导出 `d1da660` 的全新源码，重新构建六个包。Windows ARM64 系统实测两个架构 ZIP 的界面与 CLI，Ubuntu 复核两组 deb 和 tar.gz、桌面菜单和 apt 模拟安装。两个 Linux 架构的 CLI 分别通过 19 次回环 SSH / SFTP 验证。中英文首页、说明、20 个媒体文件和 125 个相对链接已检查。新录像来自 Ubuntu 的离线窗口，1190 × 800、23.64 秒。预览文件与校验表在 `outputs/1.6.0-preview.1/`。本次更新快进到两个分支，后续公开独立预览并回读下载。
+- [主分支验证](https://github.com/elovria/serverdock/actions/runs/49305390289)和[发布标签验证](https://github.com/elovria/serverdock/actions/runs/49306247099)也均通过。两封旧邮件分别对应 Ubuntu 的 WebKit 启动权限与取消上传时的文件清理，修复后工作分支、main 和发布标签连续三次通过两平台检查。中英文首页已链接实时构建状态。
+- [Windows 和 Linux 预览版](https://github.com/elovria/serverdock/releases/tag/v1.6.0-preview.1)已发布到 `f817645`。与 `d1da660` 相比只更新说明与演示。已从不带登录凭据的公开链接下载 6 个程序包、MP4、校验表和首页动图，与本地逐字节比对通过。两个架构均提供 ZIP、deb 和 tar.gz。预览包未签名，也没有自动升级。Linux 需 GTK 4 和 WebKitGTK 6.0，Windows 需 WebView2。真实云账单尚未验证。
+- 通过新旧三个公开 API 地址复核，Mac 稳定更新仍指向 `v1.5.5`。本机在备份和回读校验后已同步改名后的正式版。签名要求及授权保持不变，已验证新旧 CLI 帮助、版本、服务器元数据和主机信任记录。后台重开后每台主机均持续收到新数据，Spotlight 和小组件仅登记安装版。隔离 SSH 服务、测试密钥、两台虚拟机中的临时文件和重复构建副本已清理。
+- 代码及发布说明已推送到 main 与 optimize/monitoring-refresh。本次将构建状态和验收记录同步到两个分支，两个发布标签保留在对应的已验证提交。
 
 ## 2026-12-14 · GitHub 项目主页与演示
 

@@ -65,7 +65,7 @@ To explore the dashboard with sample data, launch a separate demo instance after
 open -na /Applications/ServerDock.app --args --demo
 ```
 
-**Windows and Linux · [1.6.0-preview.1](https://github.com/elovria/serverdock/releases/tag/v1.6.0-preview.1)**
+**Windows and Linux · [1.6.0-preview.1](https://github.com/elovria/serverdock/releases/tag/v1.6.0-preview.1)** &nbsp; [![Windows and Linux build and test status](https://github.com/elovria/serverdock/actions/workflows/desktop.yml/badge.svg)](https://github.com/elovria/serverdock/actions/workflows/desktop.yml)
 
 Choose x64 for Intel or AMD, or ARM64 for an Arm computer. Extract the Windows ZIP and open `ServerDock.exe`. On Linux, install the deb or extract the tar.gz archive and run `./ServerDock`. Choose **Explore demo** to try it offline.
 

@@ -65,7 +65,7 @@
 open -na /Applications/ServerDock.app --args --demo
 ```
 
-**Windows 与 Linux · [1.6.0-preview.1](https://github.com/elovria/serverdock/releases/tag/v1.6.0-preview.1)**
+**Windows 与 Linux · [1.6.0-preview.1](https://github.com/elovria/serverdock/releases/tag/v1.6.0-preview.1)** &nbsp; [![Windows 和 Linux 的构建与测试状态](https://github.com/elovria/serverdock/actions/workflows/desktop.yml/badge.svg)](https://github.com/elovria/serverdock/actions/workflows/desktop.yml)
 
 Intel 和 AMD 64 位电脑选 x64，ARM 电脑选 ARM64。Windows 解压 ZIP 后运行 `ServerDock.exe`。Linux 可安装 deb 或解压 tar.gz 后运行 `./ServerDock`。点击“体验演示”即可离线试用。
 
