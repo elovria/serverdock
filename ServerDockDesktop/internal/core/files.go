@@ -36,12 +36,42 @@ func absolute(remote string) bool {
 	return strings.HasPrefix(remote, "/") && !strings.ContainsRune(remote, 0) && utf8.ValidString(remote)
 }
 func withFiles(ctx context.Context, p Profile, fn func(*sftp.Client) error) error {
+	return fileSession(ctx, p, 0, fn)
+}
+
+type uploadReader struct {
+	ctx  context.Context
+	file *os.File
+}
+
+func (r uploadReader) Read(dest []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.file.Read(dest)
+}
+
+// An in-flight exclusive open may create the remote file before its handle
+// reaches us. Allow a short window to receive and close it, then tear down
+// an unresponsive transport. Reads from the local source stop immediately.
+func fileSession(ctx context.Context, p Profile, grace time.Duration, fn func(*sftp.Client) error) error {
 	c, err := Dial(ctx, p)
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-	stop := context.AfterFunc(ctx, func() { c.Close() })
+	done := make(chan struct{})
+	defer close(done)
+	stop := context.AfterFunc(ctx, func() {
+		if grace > 0 {
+			select {
+			case <-done:
+				return
+			case <-time.After(grace):
+			}
+		}
+		c.Close()
+	})
 	defer stop()
 	fs, err := sftp.NewClient(c)
 	if err != nil {
@@ -133,7 +163,7 @@ func Upload(ctx context.Context, p Profile, local, dir string) (string, error) {
 	}
 	target := path.Join(dir, name)
 	var pending string
-	err = withFiles(ctx, p, func(fs *sftp.Client) error {
+	err = fileSession(ctx, p, 750*time.Millisecond, func(fs *sftp.Client) error {
 		if _, e := fs.Lstat(target); e == nil {
 			return ErrExists
 		} else if !os.IsNotExist(e) {
@@ -142,9 +172,17 @@ func Upload(ctx context.Context, p Profile, local, dir string) (string, error) {
 		if _, ok := fs.HasExtension("hardlink@openssh.com"); !ok {
 			return errors.New("This SFTP server does not support safe no-overwrite uploads (hardlink@openssh.com)")
 		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		tmp := path.Join(dir, ".serverdock-"+rand.Text()+".part")
 		f, e := fs.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_EXCL)
 		if e != nil {
+			// No reply after an exclusive create leaves the result unknown. Try
+			// only our random staging path, never a rejected open or final target.
+			if errors.Is(e, sftp.ErrSSHFxConnectionLost) {
+				pending = tmp
+			}
 			return e
 		}
 		pending = tmp
@@ -153,11 +191,15 @@ func Upload(ctx context.Context, p Profile, local, dir string) (string, error) {
 				pending = ""
 			}
 		}()
+		if err := ctx.Err(); err != nil {
+			_ = f.Close()
+			return err
+		}
 		if e = f.Chmod(0600); e != nil {
 			f.Close()
 			return e
 		}
-		n, copyErr := io.Copy(f, src)
+		n, copyErr := io.Copy(f, uploadReader{ctx, src})
 		closeErr := f.Close()
 		if copyErr != nil {
 			return copyErr
@@ -180,7 +222,7 @@ func Upload(ctx context.Context, p Profile, local, dir string) (string, error) {
 		return nil
 	})
 	// Cancellation can close the first SFTP channel before its deferred
-	// removal. Retry only the staging name this upload created, with a new
+	// removal. Retry only the random staging name for this upload, with a new
 	// bounded connection that still checks the same host fingerprint.
 	if pending != "" {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

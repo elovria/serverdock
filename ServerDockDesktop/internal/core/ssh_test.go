@@ -22,7 +22,23 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+type delayedHandle struct {
+	io.ReadWriteCloser
+	beforeReply func()
+}
+
+func (w delayedHandle) Write(buf []byte) (int, error) {
+	// SFTP replies start with a four-byte length and a message type. Delay
+	// SSH_FXP_HANDLE after the file exists but before the client knows that.
+	if len(buf) >= 5 && buf[4] == 102 {
+		w.beforeReply()
+	}
+	return w.ReadWriteCloser.Write(buf)
+}
 func fixtureSSH(t *testing.T) (Profile, *atomic.Int32) {
+	return fixtureWithOpenHook(t, nil)
+}
+func fixtureWithOpenHook(t *testing.T, beforeReply func()) (Profile, *atomic.Int32) {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -110,7 +126,11 @@ func fixtureSSH(t *testing.T) (Profile, *atomic.Int32) {
 									continue
 								}
 								req.Reply(true, nil)
-								serv, err := sftp.NewServer(ch)
+								var transport io.ReadWriteCloser = ch
+								if beforeReply != nil {
+									transport = delayedHandle{ch, beforeReply}
+								}
+								serv, err := sftp.NewServer(transport)
 								if err == nil {
 									_ = serv.Serve()
 									serv.Close()
@@ -321,5 +341,28 @@ func TestSamplingReusesOnlyVerifiedSession(t *testing.T) {
 	}
 	if _, err = sampler.SampleStored(op, store, s); !errors.Is(err, ErrChanged) || sampler.client != nil {
 		t.Fatal("deleted profile retained an active sampler", err)
+	}
+}
+
+func TestCancelBeforeCreateAcknowledgement(t *testing.T) {
+	for _, delay := range []time.Duration{40 * time.Millisecond, 900 * time.Millisecond} {
+		t.Run(delay.String(), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 7*time.Second)
+			defer cancel()
+			p, _ := fixtureWithOpenHook(t, func() { cancel(); time.Sleep(delay) })
+			src := filepath.Join(t.TempDir(), "file.bin")
+			if err := os.WriteFile(src, []byte("payload"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			dest := t.TempDir()
+			_, err := Upload(ctx, p, src, fixturePath(dest))
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("unexpected upload result: %v", err)
+			}
+			entries, err := os.ReadDir(dest)
+			if err != nil || len(entries) > 0 {
+				t.Fatalf("staging file left behind: %v %v", entries, err)
+			}
+		})
 	}
 }

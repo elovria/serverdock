@@ -14,6 +14,8 @@
 - `ffd3fa2` 桌面窗口已推送工作分支。已生成 Windows x64 与 ARM64 ZIP、Linux x64 与 ARM64 tar.gz 和 deb。Windows 11 ARM64 上已验证两个架构的候选包，覆盖 GUI、CLI 和版本资源，其中 x64 使用兼容层。Ubuntu 上对比两套 deb 与 tar.gz 的主程序和 CLI，相同架构下均逐字节一致。桌面菜单校验和 apt 模拟安装通过，无需向系统实际安装。
 - 加入只读权限的 GitHub Actions 桌面构建与测试，覆盖 Windows 及 Ubuntu 的 x64 运行环境。接续在工作分支回读 CI 结果、检查全新构建的包与文档，再发布独立预览。
 - 桌面版提交 `2b8d35d` 已推送。GitHub x64 Windows 构建、测试、CLI 和实际启动通过。Ubuntu 24.04 x64 构建与测试通过，GUI 启动时 WebKitGTK 的 bwrap 报 uid map 权限错误。按 Ubuntu 发行说明附带安装版可选 AppArmor 配置，只匹配 `/usr/lib/serverdock/ServerDock`，由管理员按需启用。保留系统策略和 WebKit 沙箱。Ubuntu 26.04 ARM64 上仅检查配置语法，未加载策略。接续在 GitHub 的临时 Ubuntu 24.04 运行器上验证。
+- `d0bf394` 已推送。第二轮 Windows x64 通过。Linux 在中断上传测试发现竞态，SFTP 文件已经创建，句柄确认包尚未到达时关连接可能留下临时文件。修复后先停源文件读取，给已经发出的创建请求 750 毫秒完成关闭，超时则重新验证主机并只尝试删除本次随机临时名。新增 40 和 900 毫秒延迟回包测试，覆盖正常收尾与超时断连。
+- Ubuntu ARM64 连续 300 次中途取消、6 轮延迟回包、15 项核心测试全部通过，Windows ARM64 14 项核心测试通过，跳过原生 Linux 采样和系统未授权的符号链接子项。Mac Go 竞态检测及 vet 通过。将更新工作分支并重跑 GitHub 两个 x64 环境。
 
 ## 2026-12-14 · GitHub 项目主页与演示
 
