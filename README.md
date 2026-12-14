@@ -111,23 +111,35 @@ BWMonitor 自己创建的密钥保存在
 之后可直接使用：
 
 ```sh
+serverdock help --json
+serverdock help exec
 serverdock servers
 serverdock status                 # 查询全部服务器实时指标
 serverdock status "Server name"   # 按名称、主机或 UUID 查询
-serverdock traffic                # 查询全部 KiwiVM / AWS 流量
+serverdock traffic                # 查询支持流量 API 的服务器
 serverdock files "Server name" --path /var/www
 serverdock upload "Server name" ./index.html --to /var/www
 serverdock download "Server name" /var/www/index.html --to ./downloaded.html
 serverdock exec "Server name" -- uname -a
+serverdock exec "Server name" -- sh -c 'pwd && uname -s'
+serverdock exec "Server name" --stdin < script.sh
 serverdock shell "Server name"    # 打开交互式 SSH
 ```
 
-数据命令默认输出带 `schemaVersion` 的 JSON，适合 AI 和脚本解析。接口复用
-应用已有的服务器配置、主机密钥与钥匙串；密码、API Key 和私钥密码不会写入
-命令参数或输出。
+Agent 可先用 `help --json` 获取用法，再通过 `servers` 获取 UUID、
+`hostKeyTrusted` 和 `supportsTrafficAPI`。重名时使用 UUID。数据命令沿用
+`schemaVersion: 1`，旧的 `bwmonitor` 入口仍可用。
 
-`files` 返回文件元数据而不读取文件内容；上传拒绝同名覆盖，CLI 下载也拒绝覆盖
-本地已有文件。所有命令继续使用 `schemaVersion: 1`。
+- `exec` 的 `--` 后每项都是独立参数。管道和重定向用 `-- sh -c '…'`，
+  多行命令用 `--stdin` 输入 UTF-8 脚本，远端由 `sh` 读取，执行超时为 60 秒。
+- 进程退出 0 时读 stdout 的 JSON，参数或选择错误退出 2 时读 stderr 的 JSON。
+  操作失败退出 1。批量 `status` 和 `traffic` 仍在 stdout 返回逐台结果，检查
+  每项 `ok`。其余数据命令失败时读 stderr 的单个 JSON 对象。
+- 远程程序返回非零值时，`exec` 保留 `error.code`，并返回 `exitCode`、`stdout`、
+  `stderr`。SSH 连接错误、超时和无法区分的 255 不提供远程退出码。
+  复用应用已保存的登录方式和主机指纹。命令自身的输出可能包含敏感信息。
+- `files` 仅查询元数据。使用远端绝对路径，上传目标是目录，下载目标是新的
+  本地文件名。下载直接校验单个普通文件，拒绝符号链接。两种操作均拒绝覆盖。
 
 ### iOS / iPadOS
 
@@ -290,6 +302,8 @@ Install the terminal command once:
 Then use it directly:
 
 ```sh
+serverdock help --json
+serverdock help exec
 serverdock servers
 serverdock status
 serverdock status "Server name"
@@ -298,12 +312,22 @@ serverdock files "Server name" --path /var/www
 serverdock upload "Server name" ./index.html --to /var/www
 serverdock download "Server name" /var/www/index.html --to ./downloaded.html
 serverdock exec "Server name" -- uname -a
+serverdock exec "Server name" -- sh -c 'pwd && uname -s'
+serverdock exec "Server name" --stdin < script.sh
 serverdock shell "Server name"
 ```
 
-Data commands emit versioned JSON for AI and scripts. The CLI reuses the app's
-server settings, pinned host keys, and Keychain items; passwords, API keys, and
-private-key passphrases are never included in arguments or output.
+Use `help --json` to discover commands and `servers` to check UUIDs, host trust,
+and traffic support. Data commands retain `schemaVersion: 1`. Read stdout on
+success (0) and stderr for argument errors (2) or operation failures (1).
+For partial status or traffic failures, read per-server `ok` from stdout even
+on exit 1. Use absolute remote paths for transfers. Existing files are preserved.
+
+Arguments after `exec SERVER --` are literal. Use `sh -c` for shell syntax or
+pipe a UTF-8 script to `--stdin`. The execution timeout is 60 seconds. Both
+streams and `exitCode` are included for remote process results, including
+nonzero results on stderr. SSH failures, including ambiguous status 255, have
+no remote exit code. Treat remote command output as potentially sensitive.
 
 ### Updates
 

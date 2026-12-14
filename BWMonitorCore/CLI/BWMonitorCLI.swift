@@ -8,10 +8,13 @@ public enum BWMonitorCLICommand: Equatable, Sendable {
     case upload(selector: String, local: String, directory: String)
     case download(selector: String, remote: String, local: String)
     case execute(selector: String, command: [String])
+    case executeStdin(selector: String)
     case shell(selector: String)
     case installCLI
     case version
     case help
+    case commandHelp(String)
+    case jsonHelp
 }
 
 public enum BWMonitorCLIParseError: LocalizedError, Equatable {
@@ -19,66 +22,129 @@ public enum BWMonitorCLIParseError: LocalizedError, Equatable {
     case unexpectedArguments(String)
     case missingServer
     case missingRemoteCommand
+    case invalidPath(String)
 
     public var errorDescription: String? {
         switch self {
         case let .unknownCommand(command):
             "Unknown command: \(command)"
-        case let .unexpectedArguments(arguments):
-            "Unexpected arguments: \(arguments)"
+        case .unexpectedArguments:
+            "Unexpected or missing arguments."
         case .missingServer:
-            "A server name or UUID is required."
+            "A server name, host, or UUID is required."
         case .missingRemoteCommand:
-            "A remote command is required after --."
+            "Use -- followed by a command and its arguments, or pipe a script to --stdin."
+        case let .invalidPath(message):
+            message
         }
+    }
+}
+
+private struct CLIUsage: Encodable, Sendable {
+    let name: String
+    let aliases: [String]
+    let usage: String
+    let description: String
+
+    init(_ name: String, _ arguments: String, _ description: String, aliases: [String] = []) {
+        self.name = name
+        self.aliases = aliases
+        usage = "serverdock " + name + (arguments.isEmpty ? "" : " " + arguments)
+        self.description = description
+    }
+
+    static let commands = [
+        CLIUsage("servers", "", "List local server IDs, hostKeyTrusted and supportsTrafficAPI without connecting.", aliases: ["list"]),
+        CLIUsage("status", "[SERVER]", "Query live SSH metrics. Omit SERVER for all servers."),
+        CLIUsage("traffic", "[SERVER]", "Query monthly usage. Omit SERVER for all supported providers."),
+        CLIUsage("files", "SERVER [--path DIRECTORY]", "List metadata including hidden files. Defaults to the SSH home directory.", aliases: ["ls"]),
+        CLIUsage("upload", "SERVER LOCAL_FILE --to REMOTE_DIRECTORY", "Use an absolute remote directory. Existing names are never replaced."),
+        CLIUsage("download", "SERVER REMOTE_FILE --to LOCAL_FILE", "Use the absolute path from files and a new local filename."),
+        CLIUsage("exec", "SERVER (-- COMMAND [ARG ...] | --stdin)", """
+            After -- each argument is literal. For shell syntax use -- sh -c 'pwd && uname -s'
+            or pipe a UTF-8 shell script to serverdock exec SERVER --stdin.
+            Returns exitCode, stdout and stderr. SSH errors have no exitCode. Timeout: 60 seconds.
+            """),
+        CLIUsage("shell", "SERVER", "Interactive SSH session. Use exec for automation.", aliases: ["ssh"]),
+        CLIUsage("install-cli", "", "Install serverdock and bwmonitor in ~/.local/bin."),
+        CLIUsage("version", "", "Show the installed app version and build.", aliases: ["--version", "-v"]),
+        CLIUsage("help", "[COMMAND | --json]", "Show command usage or a machine-readable command list.", aliases: ["--help", "-h"])
+    ]
+
+    static func find(_ name: String) -> CLIUsage? {
+        commands.first { $0.name == name || $0.aliases.contains(name) }
     }
 }
 
 public enum BWMonitorCLIParser {
     public static func parse(_ arguments: [String]) throws -> BWMonitorCLICommand {
         guard let name = arguments.first else { return .help }
+        guard let spec = CLIUsage.find(name) else { throw BWMonitorCLIParseError.unknownCommand(name) }
         let rest = Array(arguments.dropFirst())
-        switch name {
-        case "servers", "list":
+        if spec.name == "help" {
+            guard let topic = rest.first else { return .help }
+            guard rest.count == 1 else { throw unexpected(rest.dropFirst()) }
+            if topic == "--json" { return .jsonHelp }
+            guard let command = CLIUsage.find(topic) else { throw BWMonitorCLIParseError.unknownCommand(topic) }
+            return .commandHelp(command.name)
+        }
+        // Keep every token after the exec separator, including -h and --help.
+        if rest == ["-h"] || rest == ["--help"] {
+            return .commandHelp(spec.name)
+        }
+
+        func server() throws -> String {
+            guard let value = rest.first, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  value != "--", value != "--stdin", value != "--path", value != "--to" else {
+                throw BWMonitorCLIParseError.missingServer
+            }
+            return value
+        }
+
+        switch spec.name {
+        case "servers":
             try requireEmpty(rest)
             return .servers
-        case "status":
+        case "status", "traffic":
             guard rest.count <= 1 else { throw unexpected(rest.dropFirst()) }
-            return .status(selector: rest.first)
-        case "traffic":
-            guard rest.count <= 1 else { throw unexpected(rest.dropFirst()) }
-            return .traffic(selector: rest.first)
-        case "files", "ls":
-            guard let selector = rest.first else { throw BWMonitorCLIParseError.missingServer }
+            let selector = rest.isEmpty ? nil : try server()
+            return spec.name == "status" ? .status(selector: selector) : .traffic(selector: selector)
+        case "files":
+            let selector = try server()
             guard rest.count == 1 || (rest.count == 3 && rest[1] == "--path") else { throw unexpected(rest.dropFirst()) }
             return .files(selector: selector, path: rest.count == 3 ? rest[2] : "")
         case "upload", "download":
-            guard let selector = rest.first else { throw BWMonitorCLIParseError.missingServer }
-            guard rest.count == 4 && rest[2] == "--to" else { throw unexpected(rest.dropFirst()) }
-            return name == "upload" ? .upload(selector: selector, local: rest[1], directory: rest[3])
-                : .download(selector: selector, remote: rest[1], local: rest[3])
+            let selector = try server()
+            guard rest.count == 4, rest[2] == "--to", !rest[1].isEmpty, !rest[3].isEmpty else {
+                throw unexpected(rest.dropFirst())
+            }
+            if spec.name == "upload" {
+                guard rest[3].hasPrefix("/") else {
+                    throw BWMonitorCLIParseError.invalidPath("--to requires an absolute remote directory.")
+                }
+                return .upload(selector: selector, local: rest[1], directory: rest[3])
+            }
+            guard rest[1].hasPrefix("/"), !rest[1].hasSuffix("/") else {
+                throw BWMonitorCLIParseError.invalidPath("Use an absolute remote file path from serverdock files.")
+            }
+            return .download(selector: selector, remote: rest[1], local: rest[3])
         case "exec":
-            guard let selector = rest.first else { throw BWMonitorCLIParseError.missingServer }
-            guard let commandStart = rest.firstIndex(of: "--") else {
+            let selector = try server()
+            if rest.count == 2, rest[1] == "--stdin" { return .executeStdin(selector: selector) }
+            guard rest.count >= 3, rest[1] == "--", !rest[2].isEmpty else {
                 throw BWMonitorCLIParseError.missingRemoteCommand
             }
-            let command = Array(rest.dropFirst(commandStart + 1))
-            guard !command.isEmpty else { throw BWMonitorCLIParseError.missingRemoteCommand }
-            guard commandStart == 1 else { throw unexpected(rest[1..<commandStart]) }
-            return .execute(selector: selector, command: command)
-        case "shell", "ssh":
-            guard let selector = rest.first else { throw BWMonitorCLIParseError.missingServer }
+            return .execute(selector: selector, command: Array(rest.dropFirst(2)))
+        case "shell":
+            let selector = try server()
             guard rest.count == 1 else { throw unexpected(rest.dropFirst()) }
             return .shell(selector: selector)
         case "install-cli":
             try requireEmpty(rest)
             return .installCLI
-        case "version", "--version", "-v":
+        case "version":
             try requireEmpty(rest)
             return .version
-        case "help", "--help", "-h":
-            try requireEmpty(rest)
-            return .help
         default:
             throw BWMonitorCLIParseError.unknownCommand(name)
         }
@@ -96,25 +162,20 @@ public enum BWMonitorCLIParser {
 public enum BWMonitorCLI {
     public static let schemaVersion = 1
 
+    private static let instructions = """
+    SERVER is an exact name, host or UUID. Start with serverdock servers and use UUIDs for ambiguous names.
+    Data commands return JSON. Exit 0: success. Exit 1: operation failed. Exit 2: invalid arguments or selector.
+    Read errors as JSON on stderr. For status and traffic, check each item's ok on stdout even on exit 1.
+    """
+
     public static let help = """
     ServerDock command-line interface
 
     Usage:
-      serverdock servers
-      serverdock status [SERVER]
-      serverdock traffic [SERVER]
-      serverdock files SERVER [--path DIRECTORY]
-      serverdock upload SERVER LOCAL_FILE --to REMOTE_DIRECTORY
-      serverdock download SERVER REMOTE_FILE --to LOCAL_FILE
-      serverdock exec SERVER -- COMMAND [ARG ...]
-      serverdock shell SERVER
-      serverdock install-cli
-      serverdock version
+    \(CLIUsage.commands.map { "  " + $0.usage }.joined(separator: "\n"))
 
-    SERVER is an exact server name, host, or UUID. Data commands write JSON
-    to stdout. Passwords, API keys, and private-key passphrases are never
-    included in output.
-
+    \(instructions)
+    Run serverdock help COMMAND for details or serverdock help --json for automation.
     The legacy bwmonitor command remains an alias with the same JSON schema.
     """
 
@@ -123,8 +184,8 @@ public enum BWMonitorCLI {
         do {
             command = try BWMonitorCLIParser.parse(arguments)
         } catch {
-            writeError(code: "invalid_arguments", message: error.localizedDescription)
-            write(help + "\n", to: .standardError)
+            writeError(code: "invalid_arguments", message: error.localizedDescription,
+                       usage: arguments.first.flatMap(CLIUsage.find)?.usage ?? "serverdock help")
             return 2
         }
 
@@ -132,6 +193,12 @@ public enum BWMonitorCLI {
         case .help:
             write(help + "\n")
             return 0
+        case let .commandHelp(topic):
+            guard let spec = CLIUsage.find(topic) else { return 2 }
+            write("\(spec.usage)\n\n\(spec.description)\n\n\(instructions)\n")
+            return 0
+        case .jsonHelp:
+            return encode(HelpResponse(schemaVersion: schemaVersion, instructions: instructions, commands: CLIUsage.commands)) ? 0 : 1
         case .version:
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
             let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
@@ -150,11 +217,16 @@ public enum BWMonitorCLI {
             return 1
         }
 
-        let context = makeContext()
-        switch command {
-        case .servers:
-            let items = servers.map { ServerOutput(server: $0, trusted: context.ssh.isTrusted($0)) }
+        if command == .servers {
+            let ssh = SSHManager()
+            let items = servers.map { ServerOutput(server: $0, trusted: ssh.isTrusted($0)) }
             return encode(ServersResponse(schemaVersion: schemaVersion, servers: items)) ? 0 : 1
+        }
+
+        let context = makeContext()
+        // Keep askpass alive until the final SSH operation completes in optimized builds.
+        defer { withExtendedLifetime(context.askpassServer) {} }
+        switch command {
         case let .status(selector):
             guard let selected = select(selector, from: servers) else { return 2 }
             let results = await status(for: selected, ssh: context.ssh)
@@ -168,20 +240,19 @@ public enum BWMonitorCLI {
             let results = await traffic(for: selected, keychain: context.keychain)
             let success = results.allSatisfy(\.ok)
             return encode(TrafficResponse(schemaVersion: schemaVersion, traffic: results)) ? (success ? 0 : 1) : 1
-        case let .execute(selector, command):
+        case let .execute(selector, argv):
             guard let server = selectOne(selector, from: servers) else { return 2 }
-            do {
-                let script = command.map(shellQuote).joined(separator: " ") + "\n"
-                let output = try await context.ssh.execute(script, on: server, timeout: 60)
-                return encode(ExecuteResponse(
-                    schemaVersion: schemaVersion,
-                    server: ServerReference(server),
-                    stdout: output
-                )) ? 0 : 1
-            } catch {
-                writeError(code: "remote_command_failed", message: error.localizedDescription)
-                return 1
+            return await execute(script: argv.map(shellQuote).joined(separator: " ") + "\n", on: server, ssh: context.ssh)
+        case let .executeStdin(selector):
+            guard let server = selectOne(selector, from: servers) else { return 2 }
+            guard isatty(STDIN_FILENO) == 0, let data = try? FileHandle.standardInput.readToEnd(),
+                  let script = String(data: data, encoding: .utf8), !script.contains("\0"),
+                  !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                writeError(code: "invalid_arguments", message: "Pipe a non-empty UTF-8 shell script to --stdin.",
+                           usage: "serverdock exec SERVER --stdin < script.sh")
+                return 2
             }
+            return await execute(script: script, on: server, ssh: context.ssh)
         case let .files(selector, path):
             guard let server = selectOne(selector, from: servers) else { return 2 }
             do {
@@ -208,10 +279,11 @@ public enum BWMonitorCLI {
             do {
                 let target = URL(fileURLWithPath: NSString(string: local).expandingTildeInPath)
                 // Automation never overwrites an existing local file without consent.
-                guard !FileManager.default.fileExists(atPath: target.path) else { throw RemoteFileError.destinationExists }
-                let parent = (remote as NSString).deletingLastPathComponent
-                let listing = try await SSHFileService(ssh: context.ssh).list(path: parent, on: server)
-                guard let entry = listing.entries.first(where: { $0.path == remote }), entry.kind == .file else { throw RemoteFileError.invalidPath }
+                guard !FileManager.default.fileExists(atPath: target.path) else {
+                    writeError(code: "download_failed", message: "The local file already exists. Choose a new filename.")
+                    return 1
+                }
+                let entry = RemoteFileEntry(name: (remote as NSString).lastPathComponent, path: remote, kind: .file, size: 0)
                 try await SSHFileService(ssh: context.ssh).download(entry, to: target, on: server)
                 return encode(FileTransferResponse(schemaVersion: schemaVersion, server: ServerReference(server),
                                                    ok: true, path: target.path)) ? 0 : 1
@@ -222,8 +294,23 @@ public enum BWMonitorCLI {
         case let .shell(selector):
             guard let server = selectOne(selector, from: servers) else { return 2 }
             return runShell(server: server, ssh: context.ssh)
-        case .help, .installCLI, .version:
+        case .servers, .help, .commandHelp, .jsonHelp, .installCLI, .version:
             return 0
+        }
+    }
+
+    private static func execute(script: String, on server: Server, ssh: SSHManager) async -> Int32 {
+        do {
+            let output = try await ssh.executeResult(script, on: server, timeout: 60)
+            let response = ExecuteResponse(server: server, output: output)
+            guard output.status == 0 else {
+                encode(response, to: .standardError)
+                return 1
+            }
+            return encode(response) ? 0 : 1
+        } catch {
+            writeError(code: "remote_command_failed", message: error.localizedDescription)
+            return 1
         }
     }
 
@@ -242,16 +329,12 @@ public enum BWMonitorCLI {
         )
     }
 
-    private static func select(
-        _ selector: String?,
-        from servers: [Server],
-        provider: ServerProvider? = nil
-    ) -> [Server]? {
+    private static func select(_ selector: String?, from servers: [Server]) -> [Server]? {
         if let selector {
             guard let server = selectOne(selector, from: servers) else { return nil }
             return [server]
         }
-        return provider.map { provider in servers.filter { $0.provider == provider } } ?? servers
+        return servers
     }
 
     private static func selectOne(_ selector: String, from servers: [Server]) -> Server? {
@@ -268,9 +351,9 @@ public enum BWMonitorCLI {
         case 1:
             return matches[0]
         case 0:
-            writeError(code: "server_not_found", message: "No server matches \(selector).")
+            writeError(code: "server_not_found", message: "No server matches \(selector).", usage: "serverdock servers")
         default:
-            writeError(code: "server_ambiguous", message: "More than one server matches \(selector); use its UUID.")
+            writeError(code: "server_ambiguous", message: "More than one server matches \(selector). Use its UUID.", usage: "serverdock servers")
         }
         return nil
     }
@@ -394,13 +477,13 @@ public enum BWMonitorCLI {
     }
 
     @discardableResult
-    private static func encode<T: Encodable>(_ value: T) -> Bool {
+    private static func encode<T: Encodable>(_ value: T, to handle: FileHandle = .standardOutput) -> Bool {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         do {
             let data = try encoder.encode(value) + Data("\n".utf8)
-            FileHandle.standardOutput.write(data)
+            handle.write(data)
             return true
         } catch {
             writeError(code: "encoding_failed", message: error.localizedDescription)
@@ -408,8 +491,8 @@ public enum BWMonitorCLI {
         }
     }
 
-    private static func writeError(code: String, message: String) {
-        let response = ErrorResponse(schemaVersion: schemaVersion, error: CLIErrorOutput(code: code, message: message))
+    private static func writeError(code: String, message: String, usage: String? = nil) {
+        let response = ErrorResponse(schemaVersion: schemaVersion, error: CLIErrorOutput(code: code, message: message, usage: usage))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? encoder.encode(response) + Data("\n".utf8) {
@@ -449,6 +532,7 @@ private struct ServerOutput: Codable, Sendable {
     let operatingSystem: String
     let authentication: String
     let hostKeyTrusted: Bool
+    let supportsTrafficAPI: Bool
 
     init(server: Server, trusted: Bool) {
         id = server.id
@@ -460,6 +544,7 @@ private struct ServerOutput: Codable, Sendable {
         operatingSystem = server.operatingSystem
         authentication = server.authentication.rawValue
         hostKeyTrusted = trusted
+        supportsTrafficAPI = server.provider.supportsTrafficAPI
     }
 }
 
@@ -574,8 +659,29 @@ private struct StatusResponse: Codable { let schemaVersion: Int; let statuses: [
 private struct TrafficResponse: Codable { let schemaVersion: Int; let traffic: [TrafficOutput] }
 private struct FilesResponse: Codable { let schemaVersion: Int; let server: ServerReference; let path: String; let entries: [RemoteFileEntry] }
 private struct FileTransferResponse: Codable { let schemaVersion: Int; let server: ServerReference; let ok: Bool; let path: String }
-private struct ExecuteResponse: Codable { let schemaVersion: Int; let server: ServerReference; let stdout: String }
+private struct HelpResponse: Encodable { let schemaVersion: Int; let instructions: String; let commands: [CLIUsage] }
+
+struct ExecuteResponse: Encodable {
+    let schemaVersion = BWMonitorCLI.schemaVersion
+    private let server: ServerReference
+    let ok: Bool
+    let exitCode: Int32
+    let stdout: String
+    let stderr: String
+    private let error: CLIErrorOutput?
+
+    init(server: Server, output: ProcessOutput) {
+        self.server = ServerReference(server)
+        ok = output.status == 0
+        exitCode = output.status
+        stdout = output.stdout
+        stderr = output.stderr
+        error = ok ? nil : CLIErrorOutput(code: "remote_command_failed",
+                                           message: "Remote command exited with status \(output.status).", usage: nil)
+    }
+}
+
 private struct VersionResponse: Codable { let schemaVersion: Int; let version: String; let build: String }
 private struct InstallResponse: Codable { let schemaVersion: Int; let installed: Bool; let path: String }
-private struct CLIErrorOutput: Codable { let code: String; let message: String }
+private struct CLIErrorOutput: Codable { let code: String; let message: String; let usage: String? }
 private struct ErrorResponse: Codable { let schemaVersion: Int; let error: CLIErrorOutput }

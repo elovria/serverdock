@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import BWMonitorCore
 
@@ -39,6 +40,47 @@ struct BWMonitorCLITests {
         }
         #expect(throws: BWMonitorCLIParseError.unknownCommand("unknown")) {
             try BWMonitorCLIParser.parse(["unknown"])
+        }
+    }
+
+    @Test func commandHelpAndAliasesAreLocal() throws {
+        #expect(try BWMonitorCLIParser.parse(["status", "--help"]) == .commandHelp("status"))
+        #expect(try BWMonitorCLIParser.parse(["ls", "-h"]) == .commandHelp("files"))
+        #expect(try BWMonitorCLIParser.parse(["help", "ssh"]) == .commandHelp("shell"))
+        #expect(try BWMonitorCLIParser.parse(["help", "--json"]) == .jsonHelp)
+        #expect(try BWMonitorCLIParser.parse(["exec", "node", "--", "tool", "--help", "--", "--stdin"])
+                == .execute(selector: "node", command: ["tool", "--help", "--", "--stdin"]))
+        #expect(try BWMonitorCLIParser.parse(["exec", "node", "--stdin"]) == .executeStdin(selector: "node"))
+    }
+
+    @Test func missingSelectorsAndDelimitersAreUsageErrors() {
+        for argv in [["exec", "--", "uname"], ["exec", "--stdin"], ["exec", " ", "--", "true"],
+                     ["status", ""], ["files", "--path", "/"], ["shell", "--"]] {
+            #expect(throws: BWMonitorCLIParseError.missingServer) { try BWMonitorCLIParser.parse(argv) }
+        }
+        for argv in [["exec", "a", "uname"], ["exec", "a", "--", ""], ["exec", "a", "--stdin", "--", "echo"],
+                     ["upload", "a", "source", "--to", "relative"], ["download", "a", "file", "--to", "output"]] {
+            #expect(throws: BWMonitorCLIParseError.self) { try BWMonitorCLIParser.parse(argv) }
+        }
+    }
+
+    @Test(arguments: [Int32(0), 7, 127])
+    func remoteProcessResultsKeepBothStreams(exitCode: Int32) throws {
+        let server = Server(name: "test", host: "example.invalid")
+        let output = ProcessOutput(status: exitCode, stdout: "out\n", stderr: "err\n")
+        let data = try JSONEncoder().encode(ExecuteResponse(server: server, output: output))
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(json["schemaVersion"] as? Int == 1)
+        #expect(json["exitCode"] as? Int == Int(exitCode))
+        #expect(json["ok"] as? Bool == (exitCode == 0))
+        #expect(json["stdout"] as? String == output.stdout)
+        #expect(json["stderr"] as? String == output.stderr)
+        if exitCode == 0 {
+            #expect(json["error"] == nil)
+            #expect(try SSHManager.checkedStdout(output) == output.stdout)
+        } else {
+            #expect((json["error"] as? [String: String])?["code"] == "remote_command_failed")
+            #expect(throws: SSHError.commandFailed("err")) { try SSHManager.checkedStdout(output) }
         }
     }
 }

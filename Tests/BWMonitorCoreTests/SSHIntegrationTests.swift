@@ -74,6 +74,14 @@ struct SSHIntegrationTests {
             _ = try await manager.execute("echo boom >&2; exit 3", on: server)
         }
 
+        let result = try await manager.executeResult("printf 'out'; printf 'err' >&2; exit 7", on: server, timeout: 10)
+        #expect(result.status == 7)
+        #expect(result.stdout == "out")
+        #expect(result.stderr == "err")
+        await #expect(throws: SSHError.commandFailed("unknown")) {
+            _ = try await manager.executeResult("printf 'unknown' >&2; exit 255", on: server, timeout: 10)
+        }
+
         if report.system.hasPrefix("Linux") {
             let service = MonitoringService(ssh: manager)
             let result = try await service.refresh(server: server)

@@ -416,9 +416,16 @@ public final class SSHManager: @unchecked Sendable {
     /// script is sent on standard input to `sh`, so it works whatever the
     /// login shell is and needs no quoting.
     public func execute(_ script: String, on server: Server, timeout: TimeInterval = 20) async throws -> String {
+        let output = try await executeResult(script, on: server, timeout: timeout)
+        return try Self.checkedStdout(output)
+    }
+
+    /// Retain both streams and process status for automation. OpenSSH reserves
+    /// 255 for transport failures, so never report it as a known remote status.
+    func executeResult(_ script: String, on server: Server, timeout: TimeInterval) async throws -> ProcessOutput {
         let invocation = try makeInvocation(for: server, channel: .shared, remoteCommand: ["sh", "-s"])
         do {
-            return try await run(invocation, input: script, timeout: timeout)
+            return try await runResult(invocation, input: script, timeout: timeout)
         } catch let error as SSHError where error.isConnectionLoss {
             // A stale shared connection keeps failing; start fresh next time.
             closeSharedConnection(for: server)
@@ -717,6 +724,11 @@ public final class SSHManager: @unchecked Sendable {
     }
 
     private func run(_ invocation: Invocation, input: String, timeout: TimeInterval) async throws -> String {
+        let output = try await runResult(invocation, input: input, timeout: timeout)
+        return try Self.checkedStdout(output)
+    }
+
+    private func runResult(_ invocation: Invocation, input: String, timeout: TimeInterval) async throws -> ProcessOutput {
         if invocation.arguments.contains(where: { $0.hasPrefix("ControlPath=") && $0 != "ControlPath=none" }) {
             try AppEnvironment.makePrivateDirectory(controlDirectory)
         }
@@ -727,15 +739,16 @@ public final class SSHManager: @unchecked Sendable {
             input: Data(input.utf8),
             timeout: timeout
         )
-        switch output.status {
-        case 0:
-            return output.stdout
-        case 255:
-            throw SSHError.classify(stderr: output.stderr)
-        default:
+        if output.status == 255 { throw SSHError.classify(stderr: output.stderr) }
+        return output
+    }
+
+    static func checkedStdout(_ output: ProcessOutput) throws -> String {
+        guard output.status == 0 else {
             let message = output.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             throw SSHError.commandFailed(message.isEmpty ? output.stdout.trimmingCharacters(in: .whitespacesAndNewlines) : message)
         }
+        return output.stdout
     }
 
     private func runTool(

@@ -18,8 +18,9 @@ public struct SSHFileService: Sendable {
         let target = try RemoteFileCommands.join(directory: directory, name: local.lastPathComponent)
         let temporary = try RemoteFileCommands.join(directory: directory, name: ".serverdock-upload-" + UUID().uuidString)
         let q = RemoteFileCommands.quote
+        // Clean up only a staging file that this invocation actually created.
+        _ = try await ssh.execute("set -e\numask 077\n(set -C; : > \(q(temporary)))", on: server)
         do {
-            _ = try await ssh.execute("set -e\numask 077\n(set -C; : > \(q(temporary)))", on: server)
             try await transfer(local.path, remote: temporary, upload: true, on: server)
             try Task.checkCancellation()
             // Hard linking in the same directory provides a no-clobber publication.
@@ -31,7 +32,10 @@ public struct SSHFileService: Sendable {
         } catch {
             // Cleanup runs outside the cancelled UI task and never removes the destination.
             let manager = ssh
-            Task.detached { _ = try? await manager.execute("rm -f -- \(q(temporary))", on: server) }
+            // The CLI exits as soon as this method returns.
+            await Task.detached {
+                _ = try? await manager.execute("rm -f -- \(q(temporary))", on: server, timeout: 5)
+            }.value
             throw error
         }
     }
@@ -42,7 +46,10 @@ public struct SSHFileService: Sendable {
         }
         let temporary = local.deletingLastPathComponent().appendingPathComponent(".serverdock-download-" + UUID().uuidString)
         do {
-            _ = try await ssh.execute("true", on: server)
+            // Check the exact path in the same round trip that opens the master.
+            // The CLI can download a single file without enumerating a large directory.
+            let path = RemoteFileCommands.quote(entry.path)
+            _ = try await ssh.execute("test -f \(path) && test ! -L \(path) || { echo 'Expected a regular file, not a symlink.' >&2; exit 1; }", on: server)
             try await transfer(temporary.path, remote: entry.path, upload: false, on: server)
             try Task.checkCancellation()
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
