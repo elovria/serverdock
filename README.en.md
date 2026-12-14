@@ -9,6 +9,7 @@
 <p align="center">
   <a href="https://github.com/elovria/serverdock/releases/latest"><strong>Download for Mac</strong></a> ·
   <a href="https://github.com/elovria/serverdock/releases/tag/v1.6.0-preview.1"><strong>Windows &amp; Linux preview</strong></a> ·
+  <a href="https://elovria.com/apps/serverdock?lang=en">Website and downloads</a> ·
   <a href="docs/GALLERY.md">Product tour</a> ·
   <a href="docs/CLI.md#english">Agent CLI</a> ·
   <a href="docs/BUILDING.md#english">Build from source</a> ·
@@ -87,7 +88,17 @@ Monthly transfer APIs are available for KiwiVM, AWS Lightsail, Vultr and Hetzner
 
 The Windows ZIP includes `.\bin\serverdock.exe`. In the Linux portable folder, run `./bin/serverdock`. The deb installs `serverdock` on PATH. Run `--demo status` with these CLIs to inspect sample JSON.
 
-Install the CLI once on Mac. The following commands list available operations and local server metadata without connecting to a remote host.
+**Use the CLI built into the Mac app**
+
+Move ServerDock to Applications. A terminal or agent can run the same executable directly. This command lists the available operations without opening a window or connecting to a server.
+
+```sh
+/Applications/ServerDock.app/Contents/MacOS/ServerDock --cli help --json
+```
+
+**Optional shortcut**
+
+Run `install-cli` once to create the `serverdock` launcher. The `export` line adds the launcher directory to the current shell's PATH. An agent with a different PATH can always use the full path above.
 
 ```sh
 /Applications/ServerDock.app/Contents/MacOS/ServerDock --cli install-cli

@@ -9,6 +9,7 @@
 <p align="center">
   <a href="https://github.com/elovria/serverdock/releases/latest"><strong>下载 Mac 版</strong></a> ·
   <a href="https://github.com/elovria/serverdock/releases/tag/v1.6.0-preview.1"><strong>Windows / Linux 预览版</strong></a> ·
+  <a href="https://elovria.com/apps/serverdock">官网与下载</a> ·
   <a href="docs/GALLERY.md">软件演示</a> ·
   <a href="docs/CLI.md">Agent 与脚本</a> ·
   <a href="docs/BUILDING.md">从源码构建</a> ·
@@ -87,9 +88,17 @@ Intel 和 AMD 64 位电脑选 x64，ARM 电脑选 ARM64。Windows 解压 ZIP 后
 
 桌面端的 `serverdock` 命令使用图形界面保存的配置与主机指纹。Windows 从解压目录运行 `.\bin\serverdock.exe --demo status`，Linux 便携版运行 `./bin/serverdock --demo status`。deb 安装后可直接使用 `serverdock`。
 
-**在 Mac 上安装 CLI**
+**直接使用 Mac 应用内置的 CLI**
 
-输入下面的命令安装一次，再用 `help --json` 获取命令清单，或用 `servers` 查看本机配置。下面几步不会连接远程服务器。
+把 ServerDock 放入“应用程序”后，终端或 Agent 可以直接调用同一个可执行文件。以下命令只读取命令清单，无需打开窗口或连接服务器。
+
+```sh
+/Applications/ServerDock.app/Contents/MacOS/ServerDock --cli help --json
+```
+
+**可选的快捷命令**
+
+如果想直接输入 `serverdock`，运行一次 `install-cli` 即可创建启动脚本。`export` 只影响当前终端。若 Agent 的 PATH 没有包含 `~/.local/bin`，可继续使用上面的完整路径。
 
 ```sh
 /Applications/ServerDock.app/Contents/MacOS/ServerDock --cli install-cli

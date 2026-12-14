@@ -1,5 +1,11 @@
 # ServerDock 项目进度
 
+## 2026-12-15 · 官网演示与内置命令行
+
+- 对齐官网、两种语言的 README 及 CLI 指南，区分直接运行应用与可选的命令快捷入口。官网为 [ServerDock](https://elovria.com/apps/serverdock)。本轮只更新说明和项目链接，不改客户端、安装包或标签。
+- 已用本机 1.5.5 (21) 直接执行应用内的 `--cli version` 和 `--cli help --json`。后者和既有 `serverdock help --json` 逐字节一致，均列出 11 条命令。开始时工作分支与 main 均为 `8e5c987`。
+- 两份 README 和 CLI 指南已通过 GitHub Markdown 预览，分别渲染 4、4 和 6 个代码块，检查 54 个相对链接及锚点。配置并回读 GitHub 仓库主页为 `https://elovria.com/apps/serverdock`。工作分支与 main 沿用同一组提交进行快进同步，提交号及远程回读结果见项目共享进度表。
+
 ## 2026-12-14 · Windows 和 Linux 桌面版
 
 - 用户追加 Windows 与 Linux 版本。目标是在同一仓库交付可启动桌面包、真实 SSH / SFTP、监控与 Agent 命令行，继续完成 Apple 端 1.5.5 的演示与 GitHub 发布。

@@ -4,7 +4,23 @@
 
 ## Mac 快速开始
 
-安装 1.5.5 后执行一次。安装器会在 `~/.local/bin` 写入 `serverdock` 和兼容入口 `bwmonitor`。如果该目录还没有放入 PATH，下面的 `export` 对当前终端生效。
+ServerDock 1.5.5 的 Mac 应用内置命令行模式。把应用放入“应用程序”后，终端或 Agent 可以直接调用主程序。传入 `--cli` 后，程序会在创建窗口前执行命令并退出。
+
+```sh
+/Applications/ServerDock.app/Contents/MacOS/ServerDock --cli version
+/Applications/ServerDock.app/Contents/MacOS/ServerDock --cli help --json
+```
+
+支持分别配置程序和参数的 Agent 可以直接填写以下两项。
+
+| 配置项 | 值 |
+| --- | --- |
+| 可执行文件 | `/Applications/ServerDock.app/Contents/MacOS/ServerDock` |
+| 参数列表 | `["--cli", "help", "--json"]` |
+
+### 可选的快捷命令
+
+`install-cli` 在 `~/.local/bin` 写入 `serverdock` 和兼容入口 `bwmonitor`，两者都会调用应用内的程序。如果移动了应用，请在新路径下重新创建启动脚本。下面的 `export` 只影响当前终端，其他进程可直接使用上面的完整路径。
 
 ```sh
 /Applications/ServerDock.app/Contents/MacOS/ServerDock --cli install-cli
@@ -81,7 +97,13 @@ SH
 
 On Windows use `.\bin\serverdock.exe` from the extracted ZIP. Use `./bin/serverdock` in the Linux tarball or `serverdock` after installing the deb. The [desktop preview](DESKTOP.md#english) accepts `--demo` before a command for offline discovery. Run as the same OS user who saved the profile. Session-only secrets are local to the running GUI. Input scripts and each captured output stream have a 2 MiB limit. Inspect `truncated` before relying on the full output.
 
-Install the Mac launchers using the [first command block](#mac-快速开始). Version 1.5.5 ships the `ServerDock` executable. An internal link keeps earlier `bwmonitor` and `serverdock` launchers working.
+The Mac app includes the CLI. With ServerDock in Applications, set the agent's executable to `/Applications/ServerDock.app/Contents/MacOS/ServerDock` and its argument list to `["--cli", "help", "--json"]`. The command runs without opening the GUI. You can also run it in a shell.
+
+```sh
+/Applications/ServerDock.app/Contents/MacOS/ServerDock --cli help --json
+```
+
+The [optional launchers](#可选的快捷命令) forward `serverdock` and `bwmonitor` to the app. If you move the app, run `--cli install-cli` from its new location. If the agent has its own PATH, use the executable directly.
 
 Run `serverdock help --json` to discover commands and `serverdock servers` to read local metadata. Prefer the UUID in `servers[].id`. Exact names and hosts also work when unambiguous. Check `hostKeyTrusted` before connecting. `supportsTrafficAPI` signals provider support only. Configure credentials and verify host fingerprints in the app first.
 
