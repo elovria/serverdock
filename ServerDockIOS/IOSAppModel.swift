@@ -36,14 +36,25 @@ struct MobileTraffic: Sendable {
     func load() async {
         if ProcessInfo.processInfo.arguments.contains("--demo") {
             isDemo = true
-            servers = [Server(name: "新加坡 · 演示服务器", host: "example.invalid", username: "ubuntu", provider: .awsLightsail,
-                              awsInstanceName: "demo-singapore", awsRegion: "ap-southeast-1")]
-            let id = servers[0].id
+            let web = Server(name: "新加坡 · Web", host: "web.example.invalid", username: "ubuntu",
+                             provider: .awsLightsail, awsInstanceName: "demo-singapore", awsRegion: "ap-southeast-1")
+            let backup = Server(name: "东京 · 备份", host: "backup.example.invalid", username: "ubuntu", provider: .vultr)
+            servers = [web, backup]
+            var sample = ServerMetrics.demo
+            sample.cpuUsage = 0.06
+            sample.memoryUsed = 532_000_000
+            sample.diskUsed = 13_200_000_000
+            sample.networkDownloadRate = 710_000
+            sample.networkUploadRate = 140_000
+            metrics[backup.id] = sample
+            let id = web.id
             selectedID = id
             metrics[id] = .demo
-            traffic[id] = MobileTraffic(used: 4_100_000_000, inbound: 2_170_000_000, outbound: 1_930_000_000,
-                limit: 2_048_000_000_000, nextReset: Calendar.current.date(byAdding: .month, value: 1, to: .now)!,
+            traffic[id] = MobileTraffic(used: 410_000_000_000, inbound: 217_000_000_000, outbound: 193_000_000_000,
+                limit: 2_048_000_000_000, nextReset: Calendar.current.dateInterval(of: .month, for: .now)?.end ?? .now,
                 updated: .now, source: "AWS Lightsail · 演示数据")
+            traffic[backup.id] = MobileTraffic(used: 68_000_000_000, limit: 1_000_000_000_000,
+                nextReset: traffic[id]?.nextReset ?? .now, updated: .now, source: "Vultr · 演示数据")
             return
         }
         do {

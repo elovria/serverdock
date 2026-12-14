@@ -1,11 +1,5 @@
 import SwiftUI
 
-// THESIS: ServerDock's servers, live Linux metrics and SFTP at hand on iPhone.
-// OWN-WORLD: incumbent teal tint, SF Symbols and semantic native grouped lists.
-// STORY: add or import non-secret hosts, verify the SSH fingerprint, then operate.
-// FIRST VIEWPORT: server list with explicit connection state; Add in the native toolbar.
-// FORM: iOS TabView and NavigationStack; iPad sidebar adaptation, Dynamic Type.
-// FINISH: simulator phone/tablet review, honest runtime limits and documented setup.
 @main struct ServerDockIOSApp: App {
     @StateObject private var model = IOSAppModel()
     var body: some Scene {
@@ -35,7 +29,7 @@ struct MobileRootView: View {
         TabView(selection: $tab) {
             Tab("服务器", systemImage: "server.rack", value: .servers) { MobileServersView(tab: $tab) }
             Tab("监控", systemImage: "waveform.path.ecg", value: .monitor) { MobileMonitorView() }
-            Tab("文件", systemImage: "folder", value: .files) { MobileFilesView() }
+            Tab("文件", systemImage: "folder", value: .files) { MobileFilesView().id(model.selected) }
             Tab("终端", systemImage: "terminal", value: .terminal) { MobileTerminalView() }
             Tab("设置", systemImage: "gearshape", value: .settings) { MobileSettingsView() }
         }
@@ -64,8 +58,8 @@ struct MobileDemoNotice: View {
     @EnvironmentObject private var model: IOSAppModel
     var body: some View {
         if model.isDemo {
-            Label("演示模式 · 以下数据为示例，未连接服务器", systemImage: "info.circle")
-                .font(.subheadline).foregroundStyle(.secondary)
+            Label("演示模式 · 仅显示样例数据", systemImage: "info.circle")
+                .font(.footnote).foregroundStyle(.secondary)
                 .accessibilityIdentifier("demo.notice")
         }
     }
@@ -100,45 +94,38 @@ struct MobileServersView: View {
                     }
                 } else {
                     List {
-                        Section { MobileDemoNotice() }
+                        if model.isDemo {
+                            MobileDemoNotice().listRowBackground(Color.clear).listRowSeparator(.hidden)
+                        }
                         Section("\(model.servers.count) 台服务器") {
                             ForEach(model.servers) { server in
                                 Button {
                                     model.selectedID = server.id; tab = .monitor
                                 } label: {
-                                    HStack(alignment: .top, spacing: 14) {
-                                        Image(systemName: "server.rack").foregroundStyle(.tint).font(.title2)
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            Text(server.name).font(.headline).foregroundStyle(.primary)
-                                            Text(server.provider.rawValue).font(.subheadline).foregroundStyle(.secondary)
-                                            Text("\(server.username)@\(server.host)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                            if model.refreshing.contains(server.id) { Text("正在刷新…").font(.caption).foregroundStyle(.secondary) }
-                                            else if let issue = model.issues[server.id] { Text(issue).font(.caption).foregroundStyle(.orange).lineLimit(2) }
-                                            else if let metric = model.metrics[server.id] {
-                                                Text(model.isDemo ? "示例数据" : "上次采样 \(metric.timestamp.formatted(date: .omitted, time: .shortened))")
-                                                    .font(.caption).foregroundStyle(.secondary)
-                                            } else { Text("尚未连接").font(.caption).foregroundStyle(.secondary) }
-                                        }
-                                        Spacer(minLength: 0)
-                                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                                    }.padding(.vertical, 5)
+                                    MobileServerRow(server: server)
                                 }
                                 .buttonStyle(.plain)
                                 .swipeActions(edge: .trailing) {
-                                    Button("删除", role: .destructive) { deleting = server }
-                                    Button("编辑") { editor = server }.tint(.teal)
+                                    if !model.isDemo {
+                                        Button("删除", role: .destructive) { deleting = server }
+                                        Button("编辑") { editor = server }.tint(.teal)
+                                    }
                                 }
                                 .contextMenu {
-                                    Button("编辑服务器", systemImage: "pencil") { editor = server }
-                                    Button("刷新", systemImage: "arrow.clockwise") { Task { await model.refresh(server) } }
-                                    Button("删除", systemImage: "trash", role: .destructive) { deleting = server }
+                                    if !model.isDemo {
+                                        Button("编辑服务器", systemImage: "pencil") { editor = server }
+                                        Button("刷新", systemImage: "arrow.clockwise") { Task { await model.refresh(server) } }
+                                        Button("删除", systemImage: "trash", role: .destructive) { deleting = server }
+                                    }
                                 }
                             }
                         }
-                        Section {
-                            Label("每台服务器单独连接，刷新全部可同时采样。", systemImage: "network").font(.subheadline).foregroundStyle(.secondary)
+                        if !model.isDemo {
+                            Text("下拉刷新全部服务器，向左轻扫可编辑连接。")
+                                .font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
                         }
                     }
+                    .listSectionSpacing(12)
                     .refreshable { await model.refreshAll() }
                 }
             }
@@ -165,7 +152,52 @@ struct MobileServersView: View {
     }
 }
 
+private struct MobileServerRow: View {
+    @EnvironmentObject private var model: IOSAppModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let server: Server
+
+    var body: some View {
+        let sample = model.metrics[server.id]
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "server.rack")
+                    .font(.title3).frame(width: 40, height: 40)
+                    .foregroundStyle(.teal).background(.teal.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(server.name).font(.headline)
+                    Text(server.provider.rawValue).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if model.refreshing.contains(server.id) { ProgressView().accessibilityLabel("正在刷新") }
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            Text("\(server.username)@\(server.host)").font(.footnote.monospaced()).foregroundStyle(.secondary)
+                .lineLimit(2).truncationMode(.middle)
+            if let issue = model.issues[server.id] {
+                Label(issue, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.footnote).lineLimit(3)
+            }
+            if let sample {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(spacing: 16))
+                layout {
+                    MobileMeterRow(title: "CPU", fraction: sample.cpuUsage, color: .blue)
+                    MobileMeterRow(title: "内存", fraction: sample.memoryPercentage, color: .purple)
+                    MobileMeterRow(title: "磁盘", fraction: sample.diskPercentage, color: .orange)
+                }
+                Text("上次采样 \(sample.timestamp.formatted(date: .omitted, time: .standard))")
+                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            } else if !model.refreshing.contains(server.id) && model.issues[server.id] == nil {
+                Text("尚未采样").font(.footnote).foregroundStyle(.secondary)
+            }
+        }.padding(.vertical, 7)
+    }
+}
+
 struct MobileMonitorView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var model: IOSAppModel
     @State private var automatic = false
     var body: some View {
@@ -173,27 +205,48 @@ struct MobileMonitorView: View {
             Group {
                 if let server = model.selected {
                     List {
-                        Section { MobileDemoNotice(); MobileServerSelector() }
                         Section {
-                            LabeledContent("平台", value: server.provider.rawValue)
-                            LabeledContent("SSH", value: "\(server.host):\(server.port)")
-                            if let metrics = model.selectedMetrics { LabeledContent("采样时间", value: metrics.timestamp.formatted(date: .omitted, time: .standard)) }
-                            Toggle("自动刷新（10 秒）", isOn: $automatic).disabled(model.isDemo)
+                            MobileServerSelector()
+                            if !model.isDemo { Toggle("每 10 秒自动刷新", isOn: $automatic) }
+                        } header: {
+                            MobileDemoNotice()
                         }
                         if let issue = model.issues[server.id] {
                             Section("连接提示") { Text(issue).foregroundStyle(.orange); Button("重新连接") { Task { await model.refresh(server) } } }
                         }
                         if let metrics = model.selectedMetrics {
-                            Section("系统状态") {
-                                MobileMeterRow(title: "CPU", fraction: metrics.cpuUsage, detail: "\(metrics.cpuCores) 核")
-                                MobileMeterRow(title: "内存", fraction: metrics.memoryPercentage,
-                                    detail: "\(MobileFormat.bytes(metrics.memoryUsed)) / \(MobileFormat.bytes(metrics.memoryTotal))")
-                                MobileMeterRow(title: "磁盘", fraction: metrics.diskPercentage,
-                                    detail: "\(MobileFormat.bytes(metrics.diskUsed)) / \(MobileFormat.bytes(metrics.diskTotal))")
+                            Section {
+                                MobileMeterRow(title: "CPU", fraction: metrics.cpuUsage, color: .blue,
+                                    detail: "\(metrics.cpuCores) 核", symbol: "cpu")
+                                MobileMeterRow(title: "内存", fraction: metrics.memoryPercentage, color: .purple,
+                                    detail: "\(MobileFormat.bytes(metrics.memoryUsed)) / \(MobileFormat.bytes(metrics.memoryTotal))", symbol: "memorychip")
+                                MobileMeterRow(title: "磁盘", fraction: metrics.diskPercentage, color: .orange,
+                                    detail: "\(MobileFormat.bytes(metrics.diskUsed)) / \(MobileFormat.bytes(metrics.diskTotal))", symbol: "internaldrive")
+                                if metrics.swapTotal > 0 {
+                                    MobileMeterRow(title: "交换空间", fraction: metrics.swapPercentage, color: .teal,
+                                        detail: "\(MobileFormat.bytes(metrics.swapUsed)) / \(MobileFormat.bytes(metrics.swapTotal))", symbol: "arrow.left.arrow.right")
+                                }
+                            } header: {
+                                let layout = typeSize.isAccessibilitySize
+                                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                    : AnyLayout(HStackLayout())
+                                layout {
+                                    Text("系统状态")
+                                    if !typeSize.isAccessibilitySize { Spacer() }
+                                    Text("采样于 \(metrics.timestamp.formatted(date: .omitted, time: .standard))").monospacedDigit()
+                                }
                             }
                             Section("网络 · \(metrics.networkInterface)") {
-                                LabeledContent { Text(MobileFormat.rate(metrics.networkDownloadRate)).monospacedDigit() } label: { Label("下载", systemImage: "arrow.down") }
-                                LabeledContent { Text(MobileFormat.rate(metrics.networkUploadRate)).monospacedDigit() } label: { Label("上传", systemImage: "arrow.up") }
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 20) {
+                                        rate("下载", value: metrics.networkDownloadRate, symbol: "arrow.down.circle.fill", tint: .blue)
+                                        rate("上传", value: metrics.networkUploadRate, symbol: "arrow.up.circle.fill", tint: .teal)
+                                    }
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        rate("下载", value: metrics.networkDownloadRate, symbol: "arrow.down.circle.fill", tint: .blue)
+                                        rate("上传", value: metrics.networkUploadRate, symbol: "arrow.up.circle.fill", tint: .teal)
+                                    }
+                                }.padding(.vertical, 4)
                                 LabeledContent("开机后接收", value: MobileFormat.bytes(metrics.networkReceivedTotal))
                                 LabeledContent("开机后发送", value: MobileFormat.bytes(metrics.networkSentTotal))
                             }
@@ -209,7 +262,7 @@ struct MobileMonitorView: View {
                                 if let outbound = value.outbound { LabeledContent("出站", value: MobileFormat.bytes(outbound)) }
                                 if let quota = value.limit {
                                     LabeledContent("额度", value: MobileFormat.bytes(quota))
-                                    if let proportion = value.proportion { MobileMeterRow(title: "额度使用", fraction: proportion, detail: "") }
+                                    if let proportion = value.proportion { MobileMeterRow(title: "额度使用", fraction: proportion, color: .teal, symbol: "chart.pie") }
                                 }
                                 LabeledContent("重置日期", value: value.nextReset.formatted(date: .abbreviated, time: .omitted))
                                 Text(value.source).font(.caption).foregroundStyle(.secondary)
@@ -220,7 +273,12 @@ struct MobileMonitorView: View {
                                     .font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
+                        Section("连接信息") {
+                            LabeledContent("平台", value: server.provider.rawValue)
+                            LabeledContent("SSH", value: "\(server.host):\(server.port)").textSelection(.enabled)
+                        }
                     }
+                    .listSectionSpacing(16)
                     .refreshable { await model.refresh(server) }
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
@@ -242,17 +300,37 @@ struct MobileMonitorView: View {
             }
         }
     }
+
+    private func rate(_ title: String, value: Double, symbol: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label { Text(title).foregroundStyle(.secondary) } icon: { Image(systemName: symbol).foregroundStyle(tint) }
+                .font(.subheadline)
+            Text(MobileFormat.rate(value)).font(.headline).monospacedDigit()
+        }.fixedSize(horizontal: true, vertical: false)
+            .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+    }
 }
 
-struct MobileMeterRow: View {
+private struct MobileMeterRow: View {
     let title: String
     let fraction: Double
-    let detail: String
+    let color: Color
+    var detail = ""
+    var symbol: String?
+    @ScaledMetric private var iconWidth: CGFloat = 22
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack { Text(title); Spacer(); Text(fraction, format: .percent.precision(.fractionLength(0))).monospacedDigit() }
-            ProgressView(value: min(max(fraction, 0), 1))
-            if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
-        }.padding(.vertical, 4).accessibilityElement(children: .combine)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 5) {
+                if let symbol { Image(systemName: symbol).foregroundStyle(color).frame(width: iconWidth).accessibilityHidden(true) }
+                Text(title).foregroundStyle(symbol == nil ? .secondary : .primary)
+                Spacer(minLength: 1)
+                Text(fraction, format: .percent.precision(.fractionLength(0))).fontWeight(.semibold).monospacedDigit()
+            }.font(symbol == nil ? .caption : .body)
+            ProgressView(value: min(max(fraction, 0), 1)).tint(color).accessibilityHidden(true)
+            if !detail.isEmpty { Text(detail).font(.caption).monospacedDigit().foregroundStyle(.secondary) }
+        }
+        .padding(.vertical, symbol == nil ? 0 : 3)
+        .accessibilityElement(children: .combine)
     }
 }

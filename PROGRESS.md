@@ -10,6 +10,9 @@
 - 用户补充要求统一工程文件名。下一步更名 Mac Xcode 工程、目录、Scheme、Swift 模块、资源及测试，同步 iOS 引用，回归旧命令与更新兼容性，重新构建后再发布。
 - 工程已统一为 `ServerDock.xcodeproj`、`ServerDockApp`、`ServerDockCore`、`ServerDockWidget` 和 `Tests/ServerDockCoreTests`。Swift Package、Scheme、资源、iOS 引用及构建产物同步更新。Mac 保留原 Bundle ID、App Group、历史数据库、钥匙串服务、旧小组件 kind 与旧启动命令的相对链接。命令安装器只更新匹配本应用生成格式的脚本。
 - 更名后签名 Release 构建、主程序与扩展的深度验证、两种可执行路径的版本和帮助比对、含回环 SSH 的 26 项 XCTest 与 111 项 Swift Testing、4 项 iPhone 模拟器测试均通过。`49847e5` 已推送工作分支。本组以快进方式同步 main，后续继续处理演示、文档与发布包。
+- `e0aa35c` 已推送 main 和工作分支，GitHub 根目录已回读。iOS / iPadOS 源码同步到 1.5.5（21），列表增加采样概览，监控页优先显示资源、网络和采样时间。文件页加入名称筛选和空状态，上传绑定打开选择器时的连接与目录。演示模式使用保留域名，不写入真实配置。
+- iOS 26.5 下检查 iPhone 17 Pro、iPhone SE 第三代与 iPad Pro 11 英寸的演示窗口，覆盖亮暗模式及大字号。6 个模拟器测试通过，其中 2 个覆盖文件筛选和上传目标，4 个覆盖 SSH、密钥导入与 SFTP。通用 iOS 设备 arm64 Release 无签名编译通过。本轮没有真机安装和 IPA 分发。
+- Mac 1.5.5 的 DMG、ZIP、演示录像和校验表在 `outputs/1.5.5/`。已挂载 DMG 并解压 ZIP，确认两份应用一致、主程序与扩展签名有效。已下载 GitHub 的 1.5.0 ZIP 并核验摘要，在隔离副本上用该标签的更新器安装 1.5.5，升级后新旧入口均返回 1.5.5（21），内容与解压版一致。待完成中英文文档和 GitHub 正式发布。
 
 ## 2026-12-14 · macOS 与 Agent 操作体验
 

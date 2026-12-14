@@ -254,3 +254,28 @@ private final class FixtureExec: ExecDelegate, @unchecked Sendable {
         return tokens
     }
 }
+
+final class MobileFileDestinationTests: XCTestCase {
+    func testUploadStaysBoundToTheLoadedFolderAndOriginalConnection() {
+        let server = Server(name: "Web", host: "web.example.invalid")
+        let target = MobileFileDestination(server: server, path: "/srv/web")
+        XCTAssertTrue(target.matches(server, loadedPath: "/srv/web", typedPath: "/srv/web"))
+        XCTAssertFalse(target.matches(server, loadedPath: "/srv/web", typedPath: "/srv/other"))
+        XCTAssertFalse(target.matches(server, loadedPath: "/srv/other", typedPath: "/srv/other"))
+        XCTAssertFalse(target.matches(nil, loadedPath: "/srv/web", typedPath: "/srv/web"))
+        var changed = server
+        changed.host = "other.example.invalid"
+        XCTAssertFalse(target.matches(changed, loadedPath: "/srv/web", typedPath: "/srv/web"))
+        XCTAssertFalse(MobileFileDestination(server: server, path: ".").matches(server, loadedPath: ".", typedPath: "."))
+    }
+
+    func testFileFilterRespectsHiddenItemsAndMatchesCaseInsensitively() {
+        let entries = ["site.tar.gz", ".site", "首页.html"].map {
+            RemoteFileEntry(name: $0, path: "/srv/" + $0, kind: .file, size: 10)
+        }
+        XCTAssertEqual(MobileFileDestination.filtered(entries, showHidden: false, query: "SITE"), [entries[0]])
+        XCTAssertEqual(MobileFileDestination.filtered(entries, showHidden: true, query: "site"), Array(entries.prefix(2)))
+        XCTAssertEqual(MobileFileDestination.filtered(entries, showHidden: false, query: "首页"), [entries[2]])
+        XCTAssertEqual(MobileFileDestination.filtered(entries, showHidden: true, query: ""), entries)
+    }
+}
