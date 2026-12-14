@@ -159,8 +159,8 @@ final class AppState: ObservableObject {
     private var lastHistoryWrite: [UUID: Date] = [:]
     private var cpuHighSince: [UUID: Date] = [:]
     private var serverRevisions: [UUID: UUID] = [:]
-    private var lastWidgetReload = Date.distantPast
-    private var lastWidgetOnline: Bool?
+    private var lastHistoryPrune = Date.distantPast
+    private var widgetPublication = WidgetPublicationSchedule()
     private var terminationObserver: NSObjectProtocol?
     let isDemoMode: Bool
 
@@ -206,7 +206,7 @@ final class AppState: ObservableObject {
             askpass = SSHManager.Askpass(helperPath: helperPath, socketPath: server.socketPath)
         }
         ssh = SSHManager(keychain: keychain, askpass: askpass)
-        if let store = try? HistoryStore() {
+        if let store = try? HistoryStore(inMemory: demo) {
             historyStore = store
         } else {
             historyStore = try? HistoryStore(inMemory: true)
@@ -250,6 +250,7 @@ final class AppState: ObservableObject {
                     beginMonitoring(for: server)
                 }
             }
+            saveWidgetSnapshots(forceReload: true)
         } catch {
             lastError = String(
                 format: NSLocalizedString("Could not load servers: %@", comment: "Server loading error"),
@@ -269,10 +270,7 @@ final class AppState: ObservableObject {
     /// Stores an edited server. Called by the server editor after its own
     /// checks; `previous` is the saved version, if any.
     func commit(_ server: Server, replacing previous: Server?) async throws {
-        if let previous, ssh.controlPath(for: previous) != ssh.controlPath(for: server) {
-            ssh.closeSharedConnection(for: previous)
-            await monitoring.reset(serverID: server.id)
-        }
+        let endpointChanged = previous.map { ssh.controlPath(for: $0) != ssh.controlPath(for: server) } ?? false
         var updated = servers
         if let index = updated.firstIndex(where: { $0.id == server.id }) {
             updated[index] = server
@@ -282,6 +280,16 @@ final class AppState: ObservableObject {
         try await repository.save(updated)
         servers = updated
         serverRevisions[server.id] = UUID()
+        let wasMonitoring = monitoredServerIDs.contains(server.id)
+        if wasMonitoring { stopMonitoring(serverID: server.id) }
+        if let previous, endpointChanged {
+            // Persist and cancel the old loop before invalidating its sample.
+            // Otherwise reset's cancellation could pause a loop we must restart.
+            ssh.closeSharedConnection(for: previous)
+            await monitoring.reset(serverID: server.id)
+            metricsByServer[server.id] = nil
+            connectionByServer[server.id] = .idle
+        }
         if previous?.provider != server.provider || previous?.veid != server.veid
             || previous?.awsInstanceName != server.awsInstanceName || previous?.awsRegion != server.awsRegion
             || previous?.awsMonthlyTransferOverrideGB != server.awsMonthlyTransferOverrideGB
@@ -297,12 +305,12 @@ final class AppState: ObservableObject {
         }
         selectedServerID = server.id
         // Restart only this server. Other servers keep collecting in parallel.
-        if monitoredServerIDs.contains(server.id) {
-            stopMonitoring(serverID: server.id)
+        if wasMonitoring {
             beginMonitoring(for: server)
         } else if UserDefaults.standard.object(forKey: "autoStartMonitoring") as? Bool ?? true, ssh.isTrusted(server) {
             beginMonitoring(for: server)
         }
+        saveWidgetSnapshots(forceReload: true)
     }
 
     func deleteServer(_ server: Server) async {
@@ -322,6 +330,7 @@ final class AppState: ObservableObject {
             trafficIssueByServer[server.id] = nil
             connectionByServer[server.id] = nil
             if selectedServerID == server.id { selectedServerID = servers.first?.id }
+            saveWidgetSnapshots(forceReload: true)
         } catch {
             lastError = String(
                 format: NSLocalizedString("Could not delete server: %@", comment: "Server deletion error"),
@@ -334,6 +343,7 @@ final class AppState: ObservableObject {
         services = []
         processes = []
         reloadHistory()
+        saveWidgetSnapshots(forceReload: true)
     }
 
     private func acceptsResult(for serverID: UUID, revision: UUID?) -> Bool {
@@ -396,6 +406,7 @@ final class AppState: ObservableObject {
                 }
             }
         }
+        saveWidgetSnapshots(forceReload: true)
     }
 
     func stopMonitoring() {
@@ -411,6 +422,7 @@ final class AppState: ObservableObject {
         case .connecting, .retrying, .connected: connectionByServer[serverID] = .idle
         default: break
         }
+        saveWidgetSnapshots(forceReload: true)
     }
 
     private func stopAllMonitoring() {
@@ -421,6 +433,7 @@ final class AppState: ObservableObject {
         monitoringTasks.removeAll()
         kiwiTasks.removeAll()
         monitoredServerIDs.removeAll()
+        saveWidgetSnapshots(forceReload: true)
     }
 
     private enum CollectionOutcome {
@@ -433,7 +446,9 @@ final class AppState: ObservableObject {
         guard let server = servers.first(where: { $0.id == serverID }) else { return .stop }
         let revision = serverRevisions[serverID]
         guard ssh.isTrusted(server) else {
+            metricsByServer[serverID] = nil
             connectionByServer[serverID] = .needsAttention(.hostNotTrusted)
+            saveWidgetSnapshots(forceReload: true)
             return .stop
         }
         if connectionByServer[serverID] != .connected { connectionByServer[serverID] = .connecting }
@@ -450,13 +465,14 @@ final class AppState: ObservableObject {
             if let error = error as? SSHError {
                 if error.needsUserAction {
                     connectionByServer[serverID] = .needsAttention(error)
+                    saveWidgetSnapshots(forceReload: true)
                     return .stop
                 }
                 connectionByServer[serverID] = .retrying(message: error.localizedDescription)
             } else {
                 connectionByServer[serverID] = .failed(message: error.localizedDescription)
             }
-            saveWidgetSnapshot(server)
+            saveWidgetSnapshots()
             return .retry
         }
     }
@@ -478,7 +494,14 @@ final class AppState: ObservableObject {
                         ?? cloudTrafficByServer[server.id]?.used ?? 0
                 )
                 lastHistoryWrite[server.id] = .now
-                if let record, server.id == selectedServerID { history.append(record) }
+                if let record, server.id == selectedServerID {
+                    history.append(record)
+                    let retentionDays = UserDefaults.standard.object(forKey: "historyRetentionDays") as? Int ?? 30
+                    let interval = min(historyRange.interval, Double(max(retentionDays, 1)) * 86_400)
+                    let cutoff = Date.now.addingTimeInterval(-interval)
+                    history.removeAll { $0.timestamp < cutoff }
+                }
+                pruneHistory()
             } catch {
                 lastError = String(
                     format: NSLocalizedString("Could not save history: %@", comment: "History saving error"),
@@ -487,7 +510,7 @@ final class AppState: ObservableObject {
             }
         }
         lastRefresh = .now
-        saveWidgetSnapshot(server)
+        saveWidgetSnapshots()
         await evaluateAlerts(server)
     }
 
@@ -526,6 +549,7 @@ final class AppState: ObservableObject {
                       let apiToken = try keychain.readCloudToken(for: server.id, provider: server.provider), !apiToken.isEmpty else {
                     cloudTrafficByServer[server.id] = nil
                     trafficIssueByServer[server.id] = nil
+                    saveWidgetSnapshots()
                     return
                 }
                 let traffic = try await cloudProviders.fetchTraffic(server: server, apiToken: apiToken)
@@ -536,7 +560,7 @@ final class AppState: ObservableObject {
             }
             trafficIssueByServer[server.id] = nil
             lastRefresh = .now
-            saveWidgetSnapshot(server)
+            saveWidgetSnapshots()
             await evaluateAlerts(server)
         } catch {
             guard acceptsResult(for: server.id, revision: revision),
@@ -677,8 +701,16 @@ final class AppState: ObservableObject {
     }
 
     private func pruneHistory() {
+        let now = Date.now
+        guard now.timeIntervalSince(lastHistoryPrune) >= 3_600 else { return }
         let days = UserDefaults.standard.object(forKey: "historyRetentionDays") as? Int ?? 30
-        try? historyStore?.prune(olderThan: .now.addingTimeInterval(-Double(max(days, 1)) * 86_400))
+        do {
+            try historyStore?.prune(olderThan: now.addingTimeInterval(-Double(max(days, 1)) * 86_400))
+            lastHistoryPrune = now
+        } catch {
+            // A failed cleanup must not stop live monitoring; retry next hour.
+            lastHistoryPrune = now
+        }
     }
 
     // MARK: Terminal
@@ -739,25 +771,36 @@ final class AppState: ObservableObject {
 
     // MARK: Widget and alerts
 
-    private func saveWidgetSnapshot(_ server: Server) {
-        guard server.id == selectedServerID else { return }
-        let online = isOnline(server.id)
-        let snapshot = WidgetSnapshot(
-            server: server,
-            metrics: metricsByServer[server.id],
-            traffic: trafficByServer[server.id],
-            awsTraffic: awsTrafficByServer[server.id],
-            cloudTraffic: cloudTrafficByServer[server.id],
-            isOnline: online
-        )
-        try? WidgetSnapshotStore.save(snapshot)
-        // WidgetKit budgets reloads; refresh at most once a minute unless the
-        // online state changed.
-        if Date.now.timeIntervalSince(lastWidgetReload) >= 60 || online != lastWidgetOnline {
-            WidgetCenter.shared.reloadAllTimelines()
-            lastWidgetReload = .now
-            lastWidgetOnline = online
+    private func saveWidgetSnapshots(forceReload: Bool = false) {
+        guard !isDemoMode else { return }
+        let now = Date.now
+        let snapshots = servers.map { server in
+            let monitoringState: WidgetMonitoringState
+            if case .needsAttention = connectionByServer[server.id] {
+                monitoringState = .needsAttention
+            } else {
+                monitoringState = monitoredServerIDs.contains(server.id) ? .active : .paused
+            }
+            return WidgetSnapshot(
+                server: server,
+                metrics: metricsByServer[server.id],
+                traffic: trafficByServer[server.id],
+                awsTraffic: awsTrafficByServer[server.id],
+                cloudTraffic: cloudTrafficByServer[server.id],
+                isOnline: isOnline(server.id),
+                monitoringState: monitoringState
+            )
         }
+        let library = WidgetSnapshotLibrary(snapshots: snapshots, selectedServerID: selectedServerID)
+        guard widgetPublication.shouldPublish(library, at: now, force: forceReload) else { return }
+        do {
+            try WidgetSnapshotStore.save(snapshots, selectedServerID: selectedServerID)
+        } catch {
+            return
+        }
+        widgetPublication.recordPublication(library, at: now)
+        WidgetCenter.shared.reloadTimelines(ofKind: "BWMonitorWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "ServerDockServerWidget")
     }
 
     private func evaluateAlerts(_ server: Server) async {

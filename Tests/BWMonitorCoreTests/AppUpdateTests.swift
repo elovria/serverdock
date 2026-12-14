@@ -35,10 +35,16 @@ struct AppUpdateTests {
         #expect(AppUpdate.isNewer(latest: "1.0", than: "1.0.0") == false)
     }
 
+    @Test("Update checks and the fallback page use the canonical repository")
+    func canonicalReleaseURLs() {
+        #expect(AppUpdate.releasesAPIURL.absoluteString == "https://api.github.com/repos/elovria/serverdock/releases/latest")
+        #expect(AppUpdate.releasesPageURL.absoluteString == "https://github.com/elovria/serverdock/releases/latest")
+    }
+
     @Test("Release payload decodes")
     func releaseDecoding() throws {
         let json = """
-        {"tag_name": "v1.0.1", "name": "BWMonitor 1.0.1", "html_url": "https://github.com/Mujh05/BWMonitor/releases/tag/v1.0.1"}
+        {"tag_name": "v1.0.1", "name": "BWMonitor 1.0.1", "html_url": "https://github.com/elovria/serverdock/releases/tag/v1.0.1"}
         """.data(using: .utf8)!
         let release = try JSONDecoder().decode(GitHubRelease.self, from: json)
         #expect(release.tagName == "v1.0.1")
@@ -55,7 +61,7 @@ struct ReleaseInfoTests {
         let json = """
         {
           "tag_name": "v1.2.0",
-          "html_url": "https://github.com/Mujh05/BWMonitor/releases/tag/v1.2.0",
+          "html_url": "https://github.com/elovria/serverdock/releases/tag/v1.2.0",
           "body": "安装说明\\n\\nSHA-256: `\(Self.digest.uppercased())`\\n",
           "assets": [
             {"name": "BWMonitor-Source.zip", "browser_download_url": "https://example.com/source.zip"},
@@ -72,6 +78,26 @@ struct ReleaseInfoTests {
             #expect(info.dmgName == "BWMonitor-1.2-x86_64.dmg")
         #endif
         #expect(info.sha256 == Self.digest)
+    }
+
+    @Test("A ServerDock release uses the DMG checksum when the ZIP has a different digest")
+    func serverDockRelease() throws {
+        let json = """
+        {
+          "tag_name": "v1.5.5",
+          "body": "DMG SHA-256: `\(Self.digest)`\\nZIP SHA-256: \(String(repeating: "cd", count: 32))",
+          "assets": [
+            {"name": "ServerDock-1.5.5.zip", "browser_download_url": "https://example.com/app.zip"},
+            {"name": "ServerDock-1.5.5-arm64.dmg", "browser_download_url": "https://example.com/app.dmg"}
+          ]
+        }
+        """.data(using: .utf8)!
+        let info = try JSONDecoder().decode(GitHubRelease.self, from: json).info
+        #expect(info.version == "1.5.5")
+        #expect(info.dmgName == "ServerDock-1.5.5-arm64.dmg")
+        #expect(info.dmgURL?.lastPathComponent == "app.dmg")
+        #expect(info.sha256 == Self.digest)
+        #expect(info.pageURL == AppUpdate.releasesPageURL)
     }
 
     @Test("A release without an installer still decodes")

@@ -23,8 +23,8 @@ public struct ReleaseInfo: Equatable, Sendable {
 /// required: the app compares its bundle version against the latest release,
 /// downloads the installer, and replaces itself (see ``UpdateInstaller``).
 public enum AppUpdate {
-    public static let githubOwner = "Mujh05"
-    public static let githubRepo = "BWMonitor"
+    public static let githubOwner = "elovria"
+    public static let githubRepo = "serverdock"
 
     public static var releasesAPIURL: URL {
         URL(string: "https://api.github.com/repos/\(githubOwner)/\(githubRepo)/releases/latest")!

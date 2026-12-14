@@ -1,5 +1,46 @@
 # ServerDock Development Status
 
+## 2026-11-14 local macOS optimization (1.5.4 / build 20, unreleased)
+
+The macOS widget and Keychain deletion repairs from this development build
+are included in 1.5.5 alongside the monitoring improvements below.
+
+New optimization in this working tree:
+
+- Concurrent refreshes of one SSH endpoint share sampling work. Each caller
+  can cancel independently; reset and endpoint changes reject old completions.
+- Metric-only widget snapshot writes are limited to once per minute. Selection,
+  server availability, status and freshness changes are published immediately.
+- The selected chart history stays within its time range and retention window.
+  Persistent history pruning also runs during monitoring, at most once an hour.
+- Saving an edited connection stops its old loop before resetting sampling, then
+  restores monitoring for that server. Demo history uses an in-memory store.
+
+Verification performed for this local change:
+
+- 26 XCTest tests passed with no failures. Swift Testing reported 101 tests in
+  20 suites with no failures; the live SSH suite was skipped because no test
+  server was configured. New tests cover refresh sharing, cancellation, obsolete
+  completions, endpoint changes and widget publication scheduling.
+- The final macOS Debug app and widget built successfully with signing disabled.
+  The existing Keychain compatibility fallback emits deprecated API warnings.
+  Xcode also reports an outdated CoreSimulator; no iOS validation was attempted.
+- An isolated, ad hoc signed app copy passed CLI `version`, `help` and invalid
+  command checks with exit codes 0, 0 and 2. Its native demo overview rendered
+  populated data, and the actual window screenshot was inspected. GUI button
+  interaction was not verified because Accessibility access was unavailable.
+- Historical app registrations were removed selectively, with old app bundles
+  and five integrity-checked ZIP backups retained in `.noindex` archives. After
+  final verification, the isolated demo was stopped and development registrations
+  removed. LaunchServices retains only the installed app and widget, both named
+  ServerDock; Spotlight returns only the installed app, PlugInKit only its widget,
+  and deep signature verification of the installed app passes.
+- Build logs, CLI results, screenshots and application registration records are
+  retained in `work/registration-repair/`. Live SSH/provider behavior and the
+  visible system widget gallery/launcher were not verified in this session.
+- The installed `/Applications/ServerDock.app` was not replaced. This build was
+  tested locally and was never released as 1.5.4.
+
 ## 1.5.0 / build 13
 
 - Six added provider choices: DigitalOcean, Vultr, Hetzner Cloud, Alibaba Cloud,

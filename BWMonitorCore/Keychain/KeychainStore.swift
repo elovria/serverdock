@@ -111,11 +111,45 @@ public final class KeychainStore: @unchecked Sendable {
     }
 
     public func delete(_ serverID: UUID, kind: SecretKind) throws {
-        let status = SecItemDelete(baseQuery(Self.account(serverID, kind)) as CFDictionary)
+        let query = baseQuery(Self.account(serverID, kind))
+        #if os(macOS)
+        let status = Self.deleteItem(matching: query)
+        #else
+        let status = SecItemDelete(query as CFDictionary)
+        #endif
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainError.status(status)
         }
     }
+
+    #if os(macOS)
+    /// The file-based SecItem shim compares application names in a password's
+    /// decrypt ACL before deleting it. A renamed, otherwise authorized app can
+    /// therefore receive -25244. Retry only that error through the legacy API
+    /// on the exact item reference; macOS still performs its normal authorization.
+    /// Never read secret data, edit an ACL, or broaden the service/account query.
+    static func deleteItem(
+        matching query: [String: Any],
+        performDelete: (CFDictionary) -> OSStatus = SecItemDelete,
+        copyMatching: (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus = SecItemCopyMatching,
+        performLegacyDelete: (SecKeychainItem) -> OSStatus = SecKeychainItemDelete
+    ) -> OSStatus {
+        let status = performDelete(query as CFDictionary)
+        guard status == errSecInvalidOwnerEdit else { return status }
+
+        var referenceQuery = query
+        referenceQuery[kSecReturnRef as String] = true
+        referenceQuery[kSecMatchLimit as String] = kSecMatchLimitOne
+        var reference: CFTypeRef?
+        let lookupStatus = copyMatching(referenceQuery as CFDictionary, &reference)
+        guard lookupStatus == errSecSuccess else { return lookupStatus }
+        guard let reference, CFGetTypeID(reference) == SecKeychainItemGetTypeID() else {
+            return errSecInvalidItemRef
+        }
+        let item = unsafeDowncast(reference, to: SecKeychainItem.self)
+        return performLegacyDelete(item)
+    }
+    #endif
 
     public func deleteSecrets(for serverID: UUID) throws {
         for kind in SecretKind.allCases {

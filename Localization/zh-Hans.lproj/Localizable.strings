@@ -482,6 +482,28 @@
 "This provider supports SSH monitoring and files. Monthly billing traffic is not connected." = "此平台支持 SSH 监控和文件功能，暂未接入月度账单流量。";
 "The provider returned an unreadable traffic response." = "无法读取平台返回的流量数据。";
 "The provider has not published traffic counters yet. Try refreshing later." = "平台尚未提供流量计数，请稍后刷新。";
+
+/* Widget server selection and data freshness */
+"ServerDock — Follow App" = "ServerDock · 跟随主应用";
+"ServerDock — Select Server" = "ServerDock · 自选服务器";
+"Follows the server selected in ServerDock, with live metrics and monthly traffic at a glance." = "跟随 ServerDock 当前选择的服务器，一眼查看实时指标与月度流量。";
+"Online" = "在线";
+"Offline" = "离线";
+"Monthly traffic used" = "已使用的月度流量";
+"Server to Monitor" = "监控的服务器";
+"Choose a server for this widget, or leave it unset to follow the main app." = "为这个小组件选择服务器；留空则跟随主应用当前选择。";
+"Leave unset to follow the server selected in ServerDock." = "留空则跟随 ServerDock 当前选择的服务器。";
+"Choose a server for each widget, with live metrics and monthly traffic at a glance." = "每个小组件可分别选择服务器，一眼查看实时指标与月度流量。";
+"Unavailable server" = "不可用的服务器";
+"Server unavailable" = "服务器不可用";
+"This server was removed. Edit the widget to choose another server." = "这台服务器已被移除，请编辑小组件并选择其他服务器。";
+"Data outdated" = "数据已过期";
+"Waiting for data" = "等待数据";
+"Updated %@" = "更新于 %@";
+"Traffic updated %@" = "流量更新于 %@";
+"Download rate" = "下载速率";
+"Upload rate" = "上传速率";
+"Not available" = "暂无数据";
 "Provider API returned HTTP %d. Check the token, instance ID, and read permissions." = "平台 API 返回 HTTP %d，请检查令牌、实例 ID 和读取权限。";
 
 /* Dashboard and file browser */

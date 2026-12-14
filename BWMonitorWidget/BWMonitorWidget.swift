@@ -1,23 +1,118 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
+
+struct WidgetServerEntity: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation { "Server" }
+    static var defaultQuery: WidgetServerQuery { WidgetServerQuery() }
+
+    let id: UUID
+    let name: String
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(name)")
+    }
+}
+
+struct WidgetServerQuery: EntityQuery {
+    func entities(for identifiers: [UUID]) async throws -> [WidgetServerEntity] {
+        let snapshots = WidgetSnapshotStore.loadLibrary()?.snapshots ?? []
+        return identifiers.map { id in
+            // Preserve a deleted selection instead of silently switching this
+            // widget to the server selected in the main application.
+            WidgetServerEntity(
+                id: id,
+                name: snapshots.first(where: { $0.serverID == id })?.serverName
+                    ?? String(localized: "Unavailable server")
+            )
+        }
+    }
+
+    func suggestedEntities() async throws -> [WidgetServerEntity] {
+        (WidgetSnapshotStore.loadLibrary()?.snapshots ?? []).compactMap { snapshot in
+            guard let id = snapshot.serverID else { return nil }
+            return WidgetServerEntity(id: id, name: snapshot.serverName)
+        }
+    }
+}
+
+struct SelectWidgetServerIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource { "Server to Monitor" }
+    static var description: IntentDescription {
+        IntentDescription("Choose a server for this widget, or leave it unset to follow the main app.")
+    }
+
+    @Parameter(title: "Server", description: "Leave unset to follow the server selected in ServerDock.")
+    var server: WidgetServerEntity?
+}
 
 private struct BWMonitorEntry: TimelineEntry {
     let date: Date
     let snapshot: WidgetSnapshot?
+    var configuredServer: WidgetServerEntity?
 }
 
-private struct BWMonitorProvider: TimelineProvider {
+private struct BWMonitorProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> BWMonitorEntry {
-        BWMonitorEntry(date: .now, snapshot: WidgetSnapshot(server: .demo, metrics: .demo, traffic: .demo))
+        BWMonitorEntry(date: .now, snapshot: context.isPreview ? previewSnapshot : nil)
+    }
+
+    func snapshot(for configuration: SelectWidgetServerIntent, in context: Context) async -> BWMonitorEntry {
+        entry(for: configuration.server, isPreview: context.isPreview)
+    }
+
+    func entry(for server: WidgetServerEntity? = nil, isPreview: Bool) -> BWMonitorEntry {
+        BWMonitorEntry(
+            date: .now,
+            snapshot: isPreview ? previewSnapshot : WidgetSnapshotStore.load(serverID: server?.id),
+            configuredServer: server
+        )
+    }
+
+    func timeline(for configuration: SelectWidgetServerIntent, in context: Context) async -> Timeline<BWMonitorEntry> {
+        timeline(for: configuration.server, isPreview: context.isPreview)
+    }
+
+    func timeline(for server: WidgetServerEntity? = nil, isPreview: Bool) -> Timeline<BWMonitorEntry> {
+        let now = Date.now
+        let snapshot = isPreview ? previewSnapshot : WidgetSnapshotStore.load(serverID: server?.id)
+        var dates = [now]
+        if let snapshot {
+            // Expiry still renders when the app stops publishing snapshots.
+            // Views evaluate freshness at each timeline entry's own date.
+            let transitions = [
+                snapshot.hasMetrics || snapshot.hasTrafficData
+                    ? ((snapshot.hasMetrics ? snapshot.metricsUpdatedAt : snapshot.trafficUpdatedAt) ?? snapshot.updatedAt)
+                    .addingTimeInterval(WidgetSnapshot.metricsFreshnessInterval + 1) : nil,
+                snapshot.hasTrafficData ? (snapshot.trafficUpdatedAt ?? snapshot.updatedAt)
+                    .addingTimeInterval(WidgetSnapshot.trafficFreshnessInterval + 1) : nil
+            ].compactMap { $0 }.filter { $0 > now }
+            dates.append(contentsOf: Set(transitions).sorted())
+        }
+        let entries = dates.map {
+            BWMonitorEntry(date: $0, snapshot: snapshot, configuredServer: server)
+        }
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(15 * 60)))
+    }
+
+    private var previewSnapshot: WidgetSnapshot {
+        WidgetSnapshot(server: .demo, metrics: .demo, traffic: .demo)
+    }
+}
+
+// Existing widgets were registered without an intent. Keep that kind static
+// so they continue working without deleting the user's widget configuration.
+private struct FollowAppProvider: TimelineProvider {
+    func placeholder(in context: Context) -> BWMonitorEntry {
+        BWMonitorProvider().placeholder(in: context)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (BWMonitorEntry) -> Void) {
-        completion(BWMonitorEntry(date: .now, snapshot: WidgetSnapshotStore.load() ?? placeholder(in: context).snapshot))
+        completion(BWMonitorProvider().entry(isPreview: context.isPreview))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<BWMonitorEntry>) -> Void) {
-        let entry = BWMonitorEntry(date: .now, snapshot: WidgetSnapshotStore.load())
-        completion(Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(15 * 60))))
+        completion(BWMonitorProvider().timeline(isPreview: context.isPreview))
     }
 }
 
@@ -36,6 +131,12 @@ private struct BWMonitorWidgetView: View {
                 default:
                     large(snapshot)
                 }
+            } else if entry.configuredServer != nil {
+                ContentUnavailableView(
+                    "Server unavailable",
+                    systemImage: "server.rack",
+                    description: Text("This server was removed. Edit the widget to choose another server.")
+                )
             } else {
                 ContentUnavailableView("No snapshot", systemImage: "server.rack", description: Text("Open ServerDock to collect data."))
             }
@@ -44,79 +145,197 @@ private struct BWMonitorWidgetView: View {
     }
 
     private func small(_ snapshot: WidgetSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(snapshot.serverName)
-                    .font(.headline)
-                    .lineLimit(1)
-                Spacer()
-                Circle().fill(snapshot.isOnline ? Color.green : Color.secondary).frame(width: 8, height: 8)
+        VStack(alignment: .leading, spacing: 5) {
+            serverHeading(snapshot)
+            VStack(spacing: 2) {
+                metric("CPU", snapshot.cpuUsage, snapshot: snapshot)
+                metric("RAM", snapshot.memoryUsage, snapshot: snapshot)
             }
-            metric("CPU", snapshot.cpuUsage)
-            metric("RAM", snapshot.memoryUsage)
+            .font(.caption)
             Spacer(minLength: 0)
-            Text(snapshot.trafficUsed.byteString)
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
-            Text("of \(snapshot.trafficLimit.byteString)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if snapshot.hasTrafficData {
+                Text(snapshot.trafficUsed.byteString)
+                    .font(.title3.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if snapshot.trafficLimit > 0 {
+                    Text("of \(snapshot.trafficLimit.byteString)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Quota unavailable")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Traffic is not available")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            if snapshot.hasTrafficData && !snapshot.trafficAreFresh(at: entry.date) {
+                trafficTimestamp(snapshot)
+            } else {
+                updatedTimestamp(snapshot)
+            }
         }
     }
 
     private func medium(_ snapshot: WidgetSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            mediumContent(snapshot)
+            updatedTimestamp(snapshot)
+        }
+    }
+
+    private func mediumContent(_ snapshot: WidgetSnapshot) -> some View {
         HStack(spacing: 20) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(snapshot.serverName).font(.headline)
-                    Circle().fill(snapshot.isOnline ? Color.green : Color.secondary).frame(width: 8, height: 8)
-                }
-                metric("CPU", snapshot.cpuUsage)
-                metric("RAM", snapshot.memoryUsage)
-                metric("Disk", snapshot.diskUsage)
+            VStack(alignment: .leading, spacing: 6) {
+                serverHeading(snapshot)
+                metric("CPU", snapshot.cpuUsage, snapshot: snapshot)
+                metric("RAM", snapshot.memoryUsage, snapshot: snapshot)
+                metric("Disk", snapshot.diskUsage, snapshot: snapshot)
             }
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Divider()
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text("Monthly Traffic")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text(snapshot.trafficUsed.byteString)
-                    .font(.title2.weight(.bold))
-                    .monospacedDigit()
-                WidgetProgressBar(value: trafficPercentage(snapshot))
-                Text("\(trafficPercentage(snapshot), format: .percent.precision(.fractionLength(0))) used")
-                    .font(.caption)
+                if snapshot.hasTrafficData {
+                    Text(snapshot.trafficUsed.byteString)
+                        .font(.title2.weight(.bold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    if snapshot.trafficLimit > 0 {
+                        WidgetProgressBar(value: trafficPercentage(snapshot))
+                        Text("\(trafficPercentage(snapshot), format: .percent.precision(.fractionLength(0))) used")
+                            .font(.caption)
+                    } else {
+                        Text("Quota unavailable")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if !snapshot.trafficAreFresh(at: entry.date) {
+                        trafficTimestamp(snapshot)
+                    }
+                } else {
+                    Text("Traffic is not available")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func large(_ snapshot: WidgetSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            medium(snapshot)
+            mediumContent(snapshot)
             Divider()
             HStack {
-                Label(snapshot.downloadRate.rateString, systemImage: "arrow.down.circle.fill")
+                Label(metricsAvailable(snapshot) ? snapshot.downloadRate.rateString : "—", systemImage: "arrow.down.circle.fill")
                     .foregroundStyle(.blue)
+                    .accessibilityLabel("Download rate")
+                    .accessibilityValue(metricsAvailable(snapshot) ? snapshot.downloadRate.rateString : String(localized: "Not available"))
                 Spacer()
-                Label(snapshot.uploadRate.rateString, systemImage: "arrow.up.circle.fill")
+                Label(metricsAvailable(snapshot) ? snapshot.uploadRate.rateString : "—", systemImage: "arrow.up.circle.fill")
                     .foregroundStyle(.mint)
+                    .accessibilityLabel("Upload rate")
+                    .accessibilityValue(metricsAvailable(snapshot) ? snapshot.uploadRate.rateString : String(localized: "Not available"))
             }
             .font(.headline)
-            Spacer()
-            Text("Updated \(snapshot.updatedAt, style: .relative) ago")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            updatedTimestamp(snapshot)
         }
     }
 
-    private func metric(_ label: LocalizedStringKey, _ value: Double) -> some View {
+    private func serverHeading(_ snapshot: WidgetSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(snapshot.serverName)
+                .font(.headline)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            HStack(spacing: 4) {
+                Circle().fill(statusColor(snapshot)).frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
+                Text(statusTitle(snapshot))
+                    .lineLimit(1)
+            }
+            .font(.caption2)
+            .foregroundStyle(.primary)
+        }
+    }
+
+    private func metric(_ label: LocalizedStringKey, _ value: Double, snapshot: WidgetSnapshot) -> some View {
         HStack {
             Text(label).foregroundStyle(.secondary)
-            Spacer()
-            Text(value, format: .percent.precision(.fractionLength(0)))
-                .monospacedDigit()
+            Spacer(minLength: 8)
+            if metricsAvailable(snapshot) {
+                Text(value, format: .percent.precision(.fractionLength(0)))
+                    .monospacedDigit()
+            } else {
+                Text("—")
+                    .accessibilityLabel("Not available")
+            }
         }
-        .font(.callout)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func updatedTimestamp(_ snapshot: WidgetSnapshot) -> some View {
+        Group {
+            if snapshot.hasMetrics || snapshot.hasTrafficData {
+                Text("Updated \(snapshot.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+            } else {
+                Text("Waiting for data")
+            }
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+
+    private func trafficTimestamp(_ snapshot: WidgetSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 3) {
+                Image(systemName: "clock.badge.exclamationmark")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text("Traffic may be stale")
+            }
+            Text("Traffic updated \((snapshot.trafficUpdatedAt ?? snapshot.updatedAt).formatted(date: .abbreviated, time: .shortened))")
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(.secondary)
+        }
+        .font(.caption2)
+    }
+
+    private func metricsAvailable(_ snapshot: WidgetSnapshot) -> Bool {
+        snapshot.metricsAreFresh(at: entry.date) && snapshot.status(at: entry.date) == .online
+    }
+
+    private func statusTitle(_ snapshot: WidgetSnapshot) -> LocalizedStringKey {
+        switch snapshot.status(at: entry.date) {
+        case .online: "Online"
+        case .offline: "Offline"
+        case .paused: "Monitoring paused"
+        case .needsAttention: "Needs attention"
+        case .stale: "Data outdated"
+        case .waiting: "Waiting for data"
+        }
+    }
+
+    private func statusColor(_ snapshot: WidgetSnapshot) -> Color {
+        switch snapshot.status(at: entry.date) {
+        case .online: .green
+        case .needsAttention, .stale: .orange
+        case .offline, .paused, .waiting: .secondary
+        }
     }
 
     private func trafficPercentage(_ snapshot: WidgetSnapshot) -> Double {
@@ -153,11 +372,24 @@ private struct BWMonitorWidget: Widget {
     let kind = "BWMonitorWidget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: BWMonitorProvider()) { entry in
+        StaticConfiguration(kind: kind, provider: FollowAppProvider()) { entry in
             BWMonitorWidgetView(entry: entry)
         }
-        .configurationDisplayName("ServerDock")
-        .description("Server monitoring and SSH, with monthly traffic at a glance.")
+        .configurationDisplayName("ServerDock — Follow App")
+        .description("Follows the server selected in ServerDock, with live metrics and monthly traffic at a glance.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+private struct ServerDockServerWidget: Widget {
+    let kind = "ServerDockServerWidget"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: kind, intent: SelectWidgetServerIntent.self, provider: BWMonitorProvider()) { entry in
+            BWMonitorWidgetView(entry: entry)
+        }
+        .configurationDisplayName("ServerDock — Select Server")
+        .description("Choose a server for each widget, with live metrics and monthly traffic at a glance.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
@@ -166,5 +398,6 @@ private struct BWMonitorWidget: Widget {
 struct BWMonitorWidgetBundle: WidgetBundle {
     var body: some Widget {
         BWMonitorWidget()
+        ServerDockServerWidget()
     }
 }

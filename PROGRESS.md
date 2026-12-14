@@ -1,5 +1,14 @@
 # ServerDock 项目进度
 
+## 2026-12-14 · GitHub 项目主页与演示
+
+- 目标：把原有 GitHub 仓库改名为 serverdock，完善项目简介、主题、默认分支说明、软件演示和应用更新入口。源码保留内部兼容标识。
+- 基线：默认分支 main 仍是 e846e2f，优化分支是 dea65fe。GitHub 最近公开版本为 1.5.0。现有本地未提交的旧版改动需要单独核验。用户确认按原方式发布 1.5.5，下载页注明 Apple Development 签名且未经公证。
+- 原仓库已更名为 [elovria/serverdock](https://github.com/elovria/serverdock)，补充简介和主题，同步本地 origin。仓库 ID、Star 和旧版 Releases 保留。用旧账号和旧仓库名访问主页、最新版本 API 均能跳转并返回成功。
+- 1.5.5 的本机运行版本包含此前本地验证的 1.5.4 监控、钥匙串和小组件修复。本次发布将这些修复与测试一起纳入版本库，保留旧版内部标识，主应用和扩展统一为 1.5.5（21）。
+- 改名前已通过 macOS 签名 Release 构建、临时回环 SSH 在内的 26 项 XCTest 与 110 项 Swift Testing，并增加新地址、双安装包摘要解析回归测试。iOS 26.5 模拟器在禁用签名时两项 Keychain 测试失败，恢复默认模拟器签名后 4 项通过。
+- 用户补充要求统一工程文件名。下一步更名 Mac Xcode 工程、目录、Scheme、Swift 模块、资源及测试，同步 iOS 引用，回归旧命令与更新兼容性，重新构建后再发布。
+
 ## 2026-12-14 · macOS 与 Agent 操作体验
 
 - 目标：检查 Mac 日常操作和 Agent 通过 serverdock CLI 操作的实际体验，修复可复现的问题并验证兼容性。
