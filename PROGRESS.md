@@ -9,5 +9,8 @@
 - Mac 总览、性能、网络、服务器选择器及文件页已更新。首屏可查看四项用量、CPU/内存趋势、网络和平均负载，右键主机可复制带 UUID 的查询命令。图表按时间分段保留首尾和峰谷，悬停查询原始记录，流量预测使用有效首尾计数。
 - 文件页支持 ⌘F、⌘⇧.、⌘↑、⌘R 和复制路径。传输绑定已加载的主机和目录，切换时使旧操作失效。终端视图挂载前的消息保留，服务和进程命令错误不再被管道掩盖，进程名保留空格。
 - 本地签名 1.5.5（21）构建通过。含临时回环 SSH 的 26 项 XCTest、108 项 Swift Testing 和 18 个 CLI 检查通过。隔离原生窗口检查中英文、亮暗模式、窄窗口、长主机名、5 档时间范围，⌘⇧. 与 ⌘F 实测从 6 项切到 7 项，筛出 1 项。终端未挂载时的失败提示和进程名解析断言通过。演示截图仅含样例数据。
-- Git 第一组 de8ae0d 已推送。界面改动按原始差异分离暂存，保留此前的未提交内容。下一步检查分支独立构建和本机安装。
-- Git：origin/main 对应基线，本轮按现有 optimize/monitoring-refresh 分支分组提交，不合并到 main，不发布 Release。
+- 已单独导出本轮 Git 树验证，不含历史未提交改动。Mac Debug 工程构建通过，12 项 XCTest 与 91 项 Swift Testing 通过。此组不含工作区原有的新增测试，未指定回环 SSH 环境。
+- 本机安装使用当前工作区（含之前保留的监控、小组件、钥匙串修复）和 Xcode Release 构建参数 `MARKETING_VERSION=1.5.5 CURRENT_PROJECT_VERSION=21`。未改写先前的工程版本差异。主应用和扩展的授权、签名要求与 1.5.4 一致。旧版压缩包位于 `work/agent-ux/backup.noindex/ServerDock-1.5.4-build20.zip`，已解压、目录比对、签名及 SHA-256 核验。
+- 在无活动窗口和子进程时正常退出旧版，原子交换到 /Applications/ServerDock.app，后台重开。serverdock 与 bwmonitor 入口均为 build 21，帮助 JSON 和缺参处理正常，重开前后服务器元数据与主机信任状态一致。两台服务器均收到新监控样本。已注销隔离测试副本，Spotlight 仅见安装版，PlugInKit 仅登记安装版小组件。
+- 限制：未在生产服务器上测试文件写入、真实 Linux 目录操作、云服务计费或 iOS。保留原有 Keychain 兼容 API 的编译弃用提示。主要界面截图位于 `outputs/mac-1.5.5/`，验证日志位于 `work/agent-ux/`。
+- Git：`de8ae0d`（Agent CLI）和 `c83250c`（Mac 界面与交互）已推送到 origin/optimize/monitoring-refresh。远程自动转向 elovria/BWMonitor，保持既有 origin 设置。历史改动逐项核对后留在工作区，未合入本轮提交。未合并 main 或发布 GitHub Release。
