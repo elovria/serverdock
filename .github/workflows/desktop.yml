@@ -50,7 +50,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 libxtst6 dbus-x11 xvfb xauth xdotool imagemagick desktop-file-utils
+          sudo apt-get install -y --no-install-recommends apparmor libgtk-4-1 libwebkitgtk-6.0-4 libxtst6 dbus-x11 xvfb xauth xdotool imagemagick desktop-file-utils
       - name: Build embedded UI, CLI and portable package
         run: python packaging/build.py --platform ${{ matrix.system }} --arch amd64 --out ../work/packages
       - name: Check Go modules, application and local SSH fixture
@@ -70,7 +70,11 @@ jobs:
           cmp ServerDock/ServerDock extracted/usr/lib/serverdock/ServerDock
           cmp ServerDock/bin/serverdock extracted/usr/bin/serverdock
           ServerDock/bin/serverdock --demo status | jq -e '.demo and (.statuses | length == 2)'
-          xvfb-run -a -s "-screen 0 1440x1000x24 -nolisten tcp" dbus-run-session -- bash ../../ServerDockDesktop/packaging/check-linux.sh
+          sudo dpkg -i ./*.deb
+          # Noble restricts user namespaces. Test only the exact root-owned
+          # application path, retaining WebKit's sandbox and the global policy.
+          sudo apparmor_parser -r /usr/share/doc/serverdock/ubuntu-24.04.apparmor
+          xvfb-run -a -s "-screen 0 1440x1000x24 -nolisten tcp" dbus-run-session -- bash ../../ServerDockDesktop/packaging/check-linux.sh /usr/lib/serverdock/ServerDock
       - name: Verify ZIP, CLI and desktop window
         if: runner.os == 'Windows'
         working-directory: work/packages

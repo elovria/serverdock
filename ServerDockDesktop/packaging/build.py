@@ -103,6 +103,9 @@ def debian(arch, gui, cli, licenses, instructions):
         f"./usr/share/icons/hicolor/256x256/apps/{APP_ID}.png": (ICON.read_bytes(), 0o644),
         "./usr/share/doc/serverdock/copyright": (licenses, 0o644),
         "./usr/share/doc/serverdock/README": (instructions, 0o644),
+        "./usr/share/doc/serverdock/ubuntu-24.04.apparmor": (
+            (PACKAGING / "ubuntu-24.04.apparmor").read_bytes(), 0o644
+        ),
     }
     size = sum((len(body) + 1023) // 1024 for body, _ in files.values())
     control = f"""Package: serverdock

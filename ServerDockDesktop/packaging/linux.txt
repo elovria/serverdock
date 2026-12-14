@@ -8,6 +8,11 @@ Run ./ServerDock from the unpacked portable bundle, or launch ServerDock from th
 The GUI needs GTK 4 and WebKitGTK 6.0. Saved credentials use Secret Service.
 Session-only credentials are available without a keyring. Check SSH fingerprints independently.
 
+Ubuntu 24.04
+如果桌面启动时报 bwrap / uid map 错误，请查看项目说明中的 Ubuntu 24.04 章节。
+If the GUI reports a bwrap uid map error, see the Ubuntu 24.04 instructions in the desktop guide.
+The optional AppArmor rule in the Debian package applies only to /usr/lib/serverdock/ServerDock.
+
 Portable
   ./ServerDock --demo
   ./bin/serverdock help --json

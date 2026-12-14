@@ -1,0 +1,10 @@
+# Optional for Ubuntu 24.04. WebKitGTK uses user namespaces for its sandbox.
+# Scope this rule to the root-owned binary installed by the Debian package.
+# https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions
+abi <abi/4.0>,
+include <tunables/global>
+
+profile io.github.elovria.ServerDock /usr/lib/serverdock/ServerDock flags=(unconfined) {
+  userns,
+  include if exists <local/io.github.elovria.ServerDock>
+}

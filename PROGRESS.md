@@ -13,6 +13,7 @@
 - 修复了 GTK 环境下新增服务器对话框高度塌陷、窄窗侧栏无法展开、自动刷新反复读凭据等问题。新增连接复用测试，Go 竞态检测连续两轮、两平台交叉 vet、前端干净安装构建和 3 项 Node 测试通过。演示数据使用保留 IP，系统测试使用临时回环主机和临时密钥，真实测试机资料未加入仓库。接续制作四种架构包、部署说明及预览发布。
 - `ffd3fa2` 桌面窗口已推送工作分支。已生成 Windows x64 与 ARM64 ZIP、Linux x64 与 ARM64 tar.gz 和 deb。Windows 11 ARM64 上已验证两个架构的候选包，覆盖 GUI、CLI 和版本资源，其中 x64 使用兼容层。Ubuntu 上对比两套 deb 与 tar.gz 的主程序和 CLI，相同架构下均逐字节一致。桌面菜单校验和 apt 模拟安装通过，无需向系统实际安装。
 - 加入只读权限的 GitHub Actions 桌面构建与测试，覆盖 Windows 及 Ubuntu 的 x64 运行环境。接续在工作分支回读 CI 结果、检查全新构建的包与文档，再发布独立预览。
+- 桌面版提交 `2b8d35d` 已推送。GitHub x64 Windows 构建、测试、CLI 和实际启动通过。Ubuntu 24.04 x64 构建与测试通过，GUI 启动时 WebKitGTK 的 bwrap 报 uid map 权限错误。按 Ubuntu 发行说明附带安装版可选 AppArmor 配置，只匹配 `/usr/lib/serverdock/ServerDock`，由管理员按需启用。保留系统策略和 WebKit 沙箱。Ubuntu 26.04 ARM64 上仅检查配置语法，未加载策略。接续在 GitHub 的临时 Ubuntu 24.04 运行器上验证。
 
 ## 2026-12-14 · GitHub 项目主页与演示
 
