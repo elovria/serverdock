@@ -7,6 +7,7 @@
 - 新版在 `ServerDockDesktop/` 开发，使用 Go、Wails 和嵌入式前端。已交叉编译 Linux / Windows ARM64 图形验证程序。Ubuntu 隔离 Xvfb 会话内已实测本机窗口、WebKit 与 Go 双向调用。Linux 临时工具仅在独立测试目录解包。预览版单独发布，Mac 继续使用稳定通道。
 - Windows / Linux 共用 Go 核心已完成主机指纹确认、凭据系统存储与仅会话选项、交互式 SSH、Linux 指标、SFTP 文件传输及四家流量接口。Mac 的 Go 竞态检测连续两轮通过，Ubuntu ARM64 上 11 项测试通过，包括真实 /proc、临时 SSH / SFTP、改指纹拒连、二进制往返、同名保留和中途取消清理。四家云 API 使用固定响应，未接入真实账号。接续开发 CLI、图形界面及打包。
 - 核心作为单独提交先推送工作分支，Windows 与 Linux 的预览成品验证后再同步至 main。
+- 跨平台 CLI 与演示数据已实现。帮助 JSON 和命令参数沿用 Mac 的约定，补充离线 `--demo`，文件与执行操作默认拒绝覆盖或未信任主机。Mac 上 Go 竞态检查、vet 以及 Ubuntu ARM64 上 3 项 CLI 测试通过，已交叉编译 Windows ARM64 测试程序，待 Windows 实机环境回归。
 
 ## 2026-12-14 · GitHub 项目主页与演示
 
