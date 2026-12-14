@@ -15,18 +15,28 @@ enum BWFormat {
     }
 }
 
-struct StatusLabel: View {
-    let text: String
-    let active: Bool
+extension View {
+    func monitorPanel() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        return self
+            .background(Color(nsColor: .controlBackgroundColor), in: shape)
+            .overlay(shape.strokeBorder(.primary.opacity(0.08), lineWidth: 1))
+    }
+}
+
+struct UsageBar: View {
+    let value: Double
+    let tint: Color
 
     var body: some View {
-        let status = active
-            ? NSLocalizedString("available", comment: "Accessibility status")
-            : NSLocalizedString("unavailable", comment: "Accessibility status")
-        Label(text, systemImage: active ? "checkmark.circle.fill" : "xmark.circle.fill")
-            .foregroundStyle(active ? .green : .secondary)
-            .font(.callout.weight(.medium))
-            .accessibilityLabel("\(text): \(status)")
+        GeometryReader { proxy in
+            Capsule().fill(tint.opacity(0.14))
+                .overlay(alignment: .leading) {
+                    Capsule().fill(tint).frame(width: proxy.size.width * min(max(value, 0), 1))
+                }
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
     }
 }
 
@@ -35,28 +45,30 @@ struct GaugeMetric: View {
     let value: Double
     let detail: LocalizedStringKey
     let tint: Color
+    var symbol: String = "cpu"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(title)
-                    .font(.headline)
-                Spacer()
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
+                Text(title).font(.headline).lineLimit(1)
+                Spacer(minLength: 0)
                 Text(value, format: BWFormat.percentage)
-                    .font(.title2.weight(.semibold))
+                    .font(.system(.title2, design: .rounded, weight: .semibold))
                     .monospacedDigit()
             }
-            ProgressView(value: min(max(value, 0), 1))
-                .tint(tint)
-                .accessibilityLabel(title)
-                .accessibilityValue(Text(value, format: BWFormat.percentage))
+            UsageBar(value: value, tint: tint)
             Text(detail)
                 .font(.callout)
                 .foregroundStyle(.secondary)
+                .monospacedDigit()
                 .lineLimit(1)
+                .minimumScaleFactor(0.83)
+                .help(Text(detail))
         }
-        .padding(18)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .accessibilityElement(children: .combine)
     }
 }
 

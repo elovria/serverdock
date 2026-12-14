@@ -179,7 +179,9 @@ final class TerminalSession: ObservableObject, Identifiable {
 
     private func notice(_ text: String) {
         let prefix = buffer.lines.last?.isEmpty == false ? "\r\n" : ""
-        onUpdate?(buffer.feed(prefix + "\u{1B}[2m" + text + "\u{1B}[0m\r\n"))
+        // Preserve notices before the view attaches and while another tab is active.
+        let update = buffer.feed(prefix + "\u{1B}[2m" + text + "\u{1B}[0m\r\n")
+        onUpdate?(update)
     }
 }
 

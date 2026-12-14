@@ -1,3 +1,4 @@
+import AppKit
 import Charts
 import SwiftUI
 
@@ -6,113 +7,207 @@ struct DashboardView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 18) {
                 if let server = state.selectedServer {
-                    ServerHero(
-                        server: server,
-                        metrics: state.selectedMetrics,
-                        traffic: state.selectedTraffic,
-                        awsTraffic: state.selectedAWSTraffic,
-                        cloudTraffic: state.selectedCloudTraffic,
-                        isOnline: state.isOnline(server.id),
-                        sshConnected: state.selectedConnection.isConnected
-                    )
+                    ServerHeader(server: server)
                     ConnectionStatusCard(server: server)
-
                     if let metrics = state.selectedMetrics {
-                        MetricsGrid(metrics: metrics)
-                        NetworkStrip(metrics: metrics)
+                        ResourceRow(metrics: metrics)
+                        HStack(alignment: .top, spacing: 16) {
+                            HistoryOverview(records: state.history, range: $state.historyRange)
+                            ActivitySummary(metrics: metrics)
+                                .frame(minWidth: 215, idealWidth: 252, maxWidth: 268)
+                        }
+                    } else if !state.history.isEmpty {
+                        HistoryOverview(records: state.history, range: $state.historyRange)
                     }
 
                     if let traffic = state.selectedTraffic {
                         TrafficSection(traffic: traffic, records: state.history)
-                    }
-                    if let traffic = state.selectedAWSTraffic {
+                        if let issue = state.selectedTrafficIssue {
+                            TrafficIssueCard(message: issue, hasCachedData: true)
+                        }
+                    } else if let traffic = state.selectedAWSTraffic {
                         AWSTrafficSection(traffic: traffic, issue: state.selectedTrafficIssue)
-                    } else if server.provider == .awsLightsail, let issue = state.selectedTrafficIssue {
-                        TrafficIssueCard(message: issue, hasCachedData: false)
-                    }
-                    if let traffic = state.selectedCloudTraffic {
+                    } else if let traffic = state.selectedCloudTraffic {
                         CloudTrafficSection(provider: server.provider, traffic: traffic, issue: state.selectedTrafficIssue)
-                    } else if server.provider.supportsCloudTraffic, let issue = state.selectedTrafficIssue {
+                    } else if let issue = state.selectedTrafficIssue {
                         TrafficIssueCard(message: issue, hasCachedData: false)
-                    }
-
-                    if !state.history.isEmpty {
-                        HistoryOverview(records: state.history, range: state.historyRange)
                     }
                 }
             }
-            .padding(28)
-            .frame(maxWidth: 1_300, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: 1_360, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle("Overview")
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Color.primary.opacity(0.025))
     }
 }
 
-private struct ServerHero: View {
+private struct ServerHeader: View {
+    @EnvironmentObject private var state: AppState
     let server: Server
-    let metrics: ServerMetrics?
-    let traffic: BandwagonTraffic?
-    let awsTraffic: AWSMonthlyTraffic?
-    let cloudTraffic: CloudProviderTraffic?
-    let isOnline: Bool?
-    let sshConnected: Bool
-
-    private var statusColor: Color {
-        switch isOnline {
-        case true: .green
-        case false: .red
-        default: .secondary
-        }
-    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 28) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 10, height: 10)
-                        .shadow(color: isOnline == true ? .green.opacity(0.35) : .clear, radius: 5)
+        let trusted = state.isDemoMode || state.ssh.isTrusted(server)
+        HStack(spacing: 14) {
+            Image(systemName: "server.rack")
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(.tint)
+                .frame(width: 54, height: 54)
+                .background(.tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 12) {
                     Text(server.name)
                         .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                }
-                Text("\(server.host)  ·  \(server.operatingSystem)")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                HStack(spacing: 18) {
-                    StatusLabel(text: "SSH", active: sshConnected)
-                    if server.provider.supportsTrafficAPI {
-                        StatusLabel(
-                            text: server.provider == .bandwagonHost ? "KiwiVM" : server.provider.rawValue,
-                            active: traffic != nil || awsTraffic != nil || cloudTraffic != nil
-                        )
+                        .lineLimit(1).truncationMode(.middle).help(server.name)
+                    ConnectionBadge(connection: state.selectedConnection, trusted: trusted)
+                        .fixedSize()
+                    if state.isDemoMode {
+                        Text("Demo").font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                .padding(.top, 4)
-            }
-            Spacer()
-            if let metrics {
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text("Uptime")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Text(BWFormat.duration(metrics.uptime))
-                        .font(.title.weight(.semibold))
-                        .monospacedDigit()
-                    Text("Load \(metrics.load1, format: .number.precision(.fractionLength(2)))")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
+                HStack(spacing: 8) {
+                    Text(verbatim: server.host).font(.callout.monospaced()).help(server.host)
+                    Text("·")
+                    Text(server.operatingSystem).help(server.operatingSystem)
+                    if server.provider.supportsTrafficAPI {
+                        Text("·")
+                        let updated = state.selectedTraffic != nil || state.selectedAWSTraffic != nil || state.selectedCloudTraffic != nil
+                        HStack(spacing: 4) {
+                            if state.selectedTrafficIssue != nil {
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            } else if updated {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            }
+                            Text(verbatim: server.provider == .bandwagonHost ? "KiwiVM" : server.provider.rawValue)
+                        }
+                    }
                 }
+                .lineLimit(1).truncationMode(.middle).font(.callout)
+                .foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            .contextMenu { ServerCopyActions(server: server) }
+            Spacer(minLength: 0)
+            if let metrics = state.selectedMetrics {
+                VStack(alignment: .trailing, spacing: 5) {
+                    Label(BWFormat.duration(metrics.uptime), systemImage: "clock")
+                        .font(.headline).monospacedDigit()
+                        .help("Uptime")
+                        .accessibilityLabel(Text("Uptime") + Text(" ") + Text(BWFormat.duration(metrics.uptime)))
+                    Text("Sampled at \(metrics.timestamp, format: .dateTime.hour().minute().second())")
+                        .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                }
+                .fixedSize()
+                Divider().frame(height: 34)
+            }
+            ControlGroup {
+                Button("Files", systemImage: "folder") { state.selection = .files }
+                    .help("Files")
+                Button("New Terminal", systemImage: "terminal") {
+                    state.selection = .terminal
+                    state.openTerminal(for: server)
+                }
+                .help("New Terminal")
+                .disabled(!trusted || state.isDemoMode)
+            }
+            .labelStyle(.iconOnly)
+            .controlSize(.large)
+            .fixedSize()
+        }
+        .padding(.bottom, 2)
+    }
+
+}
+
+struct ServerCopyActions: View {
+    let server: Server
+
+    var body: some View {
+        Button("Copy Host", systemImage: "doc.on.doc") { copy(server.host) }
+        Button("Copy Server ID", systemImage: "number") { copy(server.id.uuidString) }
+        Button("Copy Status Command", systemImage: "terminal") { copy("serverdock status \(server.id.uuidString)") }
+    }
+
+    private func copy(_ value: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
+    }
+}
+
+struct ResourceRow: View {
+    let metrics: ServerMetrics
+
+    var body: some View {
+        HStack(spacing: 0) {
+            GaugeMetric(title: "CPU", value: metrics.cpuUsage, detail: "\(metrics.cpuCores) logical cores", tint: .blue)
+                .help(Text("\(metrics.cpuCores) cores  ·  user \(metrics.cpuUser.formatted(BWFormat.percentage))  ·  system \(metrics.cpuSystem.formatted(BWFormat.percentage))"))
+            Divider().padding(.vertical, 16)
+            GaugeMetric(title: "Memory", value: metrics.memoryPercentage,
+                        detail: "\(metrics.memoryUsed.byteString) / \(metrics.memoryTotal.byteString)", tint: .purple, symbol: "memorychip")
+            Divider().padding(.vertical, 16)
+            GaugeMetric(title: "Disk", value: metrics.diskPercentage,
+                        detail: "\(metrics.diskUsed.byteString) / \(metrics.diskTotal.byteString)", tint: .orange, symbol: "internaldrive")
+            Divider().padding(.vertical, 16)
+            GaugeMetric(title: "Swap", value: metrics.swapPercentage,
+                        detail: metrics.swapTotal == 0 ? "No swap" : "\(metrics.swapUsed.byteString) / \(metrics.swapTotal.byteString)",
+                        tint: .teal, symbol: "arrow.left.arrow.right")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .monitorPanel()
+    }
+}
+
+private struct ActivitySummary: View {
+    let metrics: ServerMetrics
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Network").font(.title3.weight(.semibold))
+                Spacer()
+                Text(metrics.networkInterface).font(.callout.monospaced()).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            rate("Download", value: metrics.networkDownloadRate, symbol: "arrow.down.circle.fill", tint: .blue)
+            rate("Upload", value: metrics.networkUploadRate, symbol: "arrow.up.circle.fill", tint: .teal)
+            Spacer(minLength: 0)
+            Divider()
+            Spacer(minLength: 0)
+            Text("Load Average").font(.headline)
+            HStack {
+                load("1 min", metrics.load1)
+                Spacer()
+                load("5 min", metrics.load5)
+                Spacer()
+                load("15 min", metrics.load15)
             }
         }
-        .padding(24)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .contain)
+        .padding(18)
+        .frame(height: 252)
+        .monitorPanel()
+    }
+
+    private func rate(_ title: LocalizedStringKey, value: Double, symbol: String, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(tint)
+            Text(title).foregroundStyle(.secondary)
+            Spacer(minLength: 2)
+            Text(value.rateString).font(.system(.title3, design: .rounded, weight: .semibold))
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func load(_ label: LocalizedStringKey, _ value: Double) -> some View {
+        VStack(spacing: 4) {
+            Text(value, format: .number.precision(.fractionLength(2)))
+                .font(.system(.title3, design: .rounded, weight: .semibold)).monospacedDigit()
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -139,119 +234,6 @@ struct TrafficIssueCard: View {
     }
 }
 
-private struct MetricsGrid: View {
-    let metrics: ServerMetrics
-
-    var body: some View {
-        Grid(horizontalSpacing: 16, verticalSpacing: 16) {
-            GridRow {
-                GaugeMetric(
-                    title: "CPU",
-                    value: metrics.cpuUsage,
-                    detail: "\(metrics.cpuCores) cores  ·  user \(metrics.cpuUser.formatted(BWFormat.percentage))  ·  system \(metrics.cpuSystem.formatted(BWFormat.percentage))",
-                    tint: .blue
-                )
-                GaugeMetric(
-                    title: "Memory",
-                    value: metrics.memoryPercentage,
-                    detail: "\(metrics.memoryUsed.byteString) of \(metrics.memoryTotal.byteString)",
-                    tint: .purple
-                )
-                GaugeMetric(
-                    title: "Disk",
-                    value: metrics.diskPercentage,
-                    detail: "\(metrics.diskUsed.byteString) of \(metrics.diskTotal.byteString)",
-                    tint: .orange
-                )
-            }
-            GridRow {
-                loadPanel
-                    .gridCellColumns(2)
-                GaugeMetric(
-                    title: "Swap",
-                    value: metrics.swapPercentage,
-                    detail: "\(metrics.swapUsed.byteString) of \(metrics.swapTotal.byteString)",
-                    tint: .indigo
-                )
-            }
-        }
-    }
-
-    private var loadPanel: some View {
-        HStack(spacing: 30) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Load Average")
-                    .font(.headline)
-                Text("Linux scheduler pressure")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            loadValue("1 min", metrics.load1)
-            loadValue("5 min", metrics.load5)
-            loadValue("15 min", metrics.load15)
-        }
-        .padding(18)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    private func loadValue(_ label: LocalizedStringKey, _ value: Double) -> some View {
-        VStack(alignment: .trailing, spacing: 3) {
-            Text(value, format: .number.precision(.fractionLength(2)))
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct NetworkStrip: View {
-    let metrics: ServerMetrics
-
-    var body: some View {
-        HStack(spacing: 32) {
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(metrics.networkDownloadRate.rateString)
-                        .font(.title2.weight(.semibold))
-                        .monospacedDigit()
-                    Text("Download")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            } icon: {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.title)
-                    .foregroundStyle(.blue)
-            }
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(metrics.networkUploadRate.rateString)
-                        .font(.title2.weight(.semibold))
-                        .monospacedDigit()
-                    Text("Upload")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            } icon: {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.title)
-                    .foregroundStyle(.mint)
-            }
-            Spacer()
-            Text(metrics.networkInterface)
-                .font(.callout.monospaced())
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(.quaternary, in: Capsule())
-        }
-        .padding(.horizontal, 4)
-    }
-}
-
 private struct TrafficSection: View {
     let traffic: BandwagonTraffic
     let records: [MetricRecord]
@@ -259,12 +241,12 @@ private struct TrafficSection: View {
     private var forecast: TrafficForecast {
         TrafficForecaster.forecast(
             current: traffic,
-            recentDailyUsage: TrafficForecaster.dailyUsage(samples: records.map { ($0.timestamp, $0.trafficUsed) })
+            recentDailyUsage: records.dailyTraffic
         )
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Monthly Traffic")
                     .font(.title2.weight(.semibold))
@@ -283,8 +265,7 @@ private struct TrafficSection: View {
                     .font(.title3.weight(.semibold))
                     .monospacedDigit()
             }
-            ProgressView(value: traffic.usagePercentage)
-                .tint(traffic.usagePercentage >= 0.8 ? .orange : .green)
+            UsageBar(value: traffic.usagePercentage, tint: traffic.usagePercentage >= 0.8 ? .orange : .green)
             HStack {
                 Text("\(traffic.remaining.byteString) remaining")
                 Spacer()
@@ -298,8 +279,8 @@ private struct TrafficSection: View {
             }
             .font(.callout)
         }
-        .padding(20)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(18)
+        .monitorPanel()
     }
 }
 
@@ -335,8 +316,7 @@ struct AWSTrafficSection: View {
                 }
             }
             if let percentage = traffic.usagePercentage {
-                ProgressView(value: percentage)
-                    .tint(percentage >= 0.8 ? .orange : .green)
+                UsageBar(value: percentage, tint: percentage >= 0.8 ? .orange : .green)
                 HStack {
                     Text(percentage, format: BWFormat.percentage)
                     Spacer()
@@ -370,8 +350,8 @@ struct AWSTrafficSection: View {
                 TrafficIssueCard(message: issue, hasCachedData: true)
             }
         }
-        .padding(20)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(18)
+        .monitorPanel()
     }
 
     private func trafficValue(_ label: LocalizedStringKey, _ value: UInt64, color: Color) -> some View {
@@ -413,7 +393,7 @@ struct CloudTrafficSection: View {
                 }
             }
             if let percentage = traffic.usagePercentage {
-                ProgressView(value: percentage).tint(percentage >= 0.8 ? .orange : .green)
+                UsageBar(value: percentage, tint: percentage >= 0.8 ? .orange : .green)
                 HStack {
                     Text(percentage, format: BWFormat.percentage)
                     Spacer()
@@ -433,8 +413,8 @@ struct CloudTrafficSection: View {
                 .font(.caption).foregroundStyle(.secondary)
             if let issue { TrafficIssueCard(message: issue, hasCachedData: true) }
         }
-        .padding(20)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(18)
+        .monitorPanel()
     }
 
     private func value(_ label: LocalizedStringKey, _ bytes: UInt64?, color: Color) -> some View {
@@ -445,49 +425,163 @@ struct CloudTrafficSection: View {
     }
 }
 
-private struct HistoryOverview: View {
+struct HistoryOverview: View {
     let records: [MetricRecord]
-    let range: HistoryRange
-
-    private var timeLabel: String { NSLocalizedString("Time", comment: "Chart axis") }
-    private var cpuLabel: String { NSLocalizedString("CPU", comment: "Chart metric") }
+    @Binding var range: HistoryRange
+    var height: CGFloat = 252
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("CPU History")
-                    .font(.title2.weight(.semibold))
-                Text(range.localizedTitle)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("Resource History")
+                    .font(.title3.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                RangePicker(range: $range)
+            }
+            if records.isEmpty {
+                Text("No samples in this range")
+                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ResourcePlot(records: records)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .monitorPanel()
+    }
+}
+
+/// History is ordered and append-only within the retention window. Reuse the
+/// plot between writes, even while the live metrics refresh every few seconds.
+private struct ResourcePlot: View {
+    let records: [MetricRecord]
+    @State private var inspected: MetricRecord?
+
+    var body: some View {
+        let current = inspected ?? records.last
+        HStack(spacing: 14) {
+            legend("CPU", value: current?.cpuUsage, color: .blue)
+            legend("Memory", value: current?.memoryUsage, color: .purple)
+            Spacer(minLength: 0)
+            if let current {
+                Text(current.timestamp, format: .dateTime.month().day().hour().minute())
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            Chart(records) { record in
-                LineMark(
-                    x: .value(timeLabel, record.timestamp),
-                    y: .value(cpuLabel, record.cpuUsage)
-                )
-                .foregroundStyle(.blue)
-                .interpolationMethod(.catmullRom)
-                AreaMark(
-                    x: .value(timeLabel, record.timestamp),
-                    y: .value(cpuLabel, record.cpuUsage)
-                )
-                .foregroundStyle(.blue.opacity(0.09))
-                .interpolationMethod(.catmullRom)
+        }
+        .monospacedDigit()
+        .font(.callout)
+        ResourceLines(records: records, inspected: $inspected)
+            .onChange(of: records.first?.id) { inspected = nil }
+    }
+
+    private func legend(_ title: LocalizedStringKey, value: Double?, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(title).foregroundStyle(.secondary)
+            if let value { Text(value, format: BWFormat.percentage).fontWeight(.medium) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ResourceLines: View {
+    let records: [MetricRecord]
+    @Binding var inspected: MetricRecord?
+    @State private var cpu: [MetricRecord] = []
+    @State private var memory: [MetricRecord] = []
+    @State private var ceiling = 1.0
+
+    var body: some View {
+        Chart {
+            series(cpu, label: "CPU", field: \.cpuUsage, color: .blue)
+            series(memory, label: "Memory", field: \.memoryUsage, color: .purple)
+            if let inspected {
+                RuleMark(x: .value("Time", inspected.timestamp))
+                    .foregroundStyle(.secondary.opacity(0.5))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                marker(inspected, field: \.cpuUsage, color: .blue)
+                marker(inspected, field: \.memoryUsage, color: .purple)
+            } else if let last = records.last {
+                marker(last, field: \.cpuUsage, color: .blue)
+                marker(last, field: \.memoryUsage, color: .purple)
             }
-            .chartYScale(domain: 0...1)
-            .chartYAxis {
-                AxisMarks(values: [0, 0.5, 1]) { value in
-                    AxisGridLine()
-                    AxisValueLabel {
-                        if let number = value.as(Double.self) {
-                            Text(number, format: BWFormat.percentage)
-                        }
+        }
+        .chartYScale(domain: 0...ceiling)
+        .chartXScale(range: .plotDimension(padding: 5))
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 5)) {
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
+                AxisValueLabel(anchor: .top)
+            }
+        }
+        .chartYAxis {
+            AxisMarks(values: [0.0, ceiling * 0.25, ceiling * 0.5, ceiling * 0.75, ceiling]) {
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
+                AxisValueLabel(format: BWFormat.percentage, anchor: .leading)
+            }
+        }
+        .chartLegend(.hidden)
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Color.clear.contentShape(Rectangle()).onContinuousHover { phase in
+                    guard case let .active(point) = phase, let frame = proxy.plotFrame,
+                          geometry[frame].contains(point),
+                          let date: Date = proxy.value(atX: point.x - geometry[frame].minX) else {
+                        inspected = nil
+                        return
                     }
+                    let next = closest(to: date)
+                    if next.id != inspected?.id { inspected = next }
                 }
             }
-            .frame(height: 190)
-            .accessibilityLabel("CPU History")
         }
+        .onChange(of: [records.first?.id, records.last?.id], initial: true) {
+            cpu = records.chartSamples(limit: 480, value: { $0.cpuUsage })
+            memory = records.chartSamples(limit: 480, value: { $0.memoryUsage })
+            let peak = max(cpu.map(\.cpuUsage).max() ?? 0, memory.map(\.memoryUsage).max() ?? 0)
+            ceiling = peak <= 0.2 ? 0.2 : (peak <= 0.4 ? 0.4 : 1)
+        }
+    }
+
+    @ChartContentBuilder
+    private func series(_ samples: [MetricRecord], label: String, field: KeyPath<MetricRecord, Double>, color: Color) -> some ChartContent {
+        ForEach(samples) { record in
+            if field == \MetricRecord.cpuUsage {
+                AreaMark(x: .value("Time", record.timestamp), y: .value("Usage", record.cpuUsage))
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(LinearGradient(colors: [.blue.opacity(0.17), .blue.opacity(0.015)],
+                                                    startPoint: .top, endPoint: .bottom))
+                    .accessibilityHidden(true)
+            }
+            LineMark(x: .value("Time", record.timestamp), y: .value("Usage", record[keyPath: field]),
+                     series: .value("Metric", label))
+                .interpolationMethod(.monotone)
+                .foregroundStyle(color)
+                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .accessibilityLabel(Text(LocalizedStringKey(label)))
+                .accessibilityValue(Text(record[keyPath: field], format: BWFormat.percentage))
+        }
+    }
+
+    private func marker(_ record: MetricRecord, field: KeyPath<MetricRecord, Double>, color: Color) -> some ChartContent {
+        PointMark(x: .value("Time", record.timestamp), y: .value("Usage", record[keyPath: field]))
+            .foregroundStyle(color)
+            .symbolSize(32)
+    }
+
+    // Hover inspects the original sample even when the plot is downsampled.
+    private func closest(to date: Date) -> MetricRecord {
+        var low = 0, high = records.count - 1
+        while low < high {
+            let middle = (low + high) / 2
+            if records[middle].timestamp < date { low = middle + 1 } else { high = middle }
+        }
+        if low > 0, date.timeIntervalSince(records[low - 1].timestamp) < records[low].timestamp.timeIntervalSince(date) {
+            return records[low - 1]
+        }
+        return records[low]
     }
 }
 

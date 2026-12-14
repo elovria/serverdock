@@ -78,6 +78,14 @@ struct RemoteProcessInfo: Identifiable, Equatable {
     let name: String
     let cpu: Double
     let memory: Double
+
+    static func parse(_ line: String) -> Self? {
+        // Keep comm last so process names with spaces stay intact.
+        let fields = line.split(maxSplits: 3, whereSeparator: { $0.isWhitespace })
+        guard fields.count == 4, let pid = Int(fields[0]),
+              let cpu = Double(fields[1]), let memory = Double(fields[2]) else { return nil }
+        return Self(id: pid, name: String(fields[3]), cpu: cpu, memory: memory)
+    }
 }
 
 /// SSH state of one server, shown on the dashboard and in the server list.
@@ -117,6 +125,7 @@ final class AppState: ObservableObject {
     @Published var cloudTrafficByServer: [UUID: CloudProviderTraffic] = [:]
     @Published var trafficIssueByServer: [UUID: String] = [:]
     @Published var connectionByServer: [UUID: ConnectionState] = [:]
+    private var demoHistory: [MetricRecord] = []
     @Published var history: [MetricRecord] = []
     @Published var historyRange: HistoryRange = .day {
         didSet { reloadHistory() }
@@ -597,7 +606,11 @@ final class AppState: ObservableObject {
         let revision = serverRevisions[server.id]
         do {
             let output = try await ssh.execute(
-                "systemctl list-units --type=service --state=running --no-legend --no-pager | head -100",
+                #"""
+                export LC_ALL=C
+                rows=$(systemctl list-units --type=service --state=running --no-legend --no-pager) || exit $?
+                printf '%s\n' "$rows" | head -n 100
+                """#,
                 on: server
             )
             guard selectedServerID == server.id, acceptsResult(for: server.id, revision: revision) else { return }
@@ -623,17 +636,16 @@ final class AppState: ObservableObject {
         let revision = serverRevisions[server.id]
         do {
             let output = try await ssh.execute(
-                "ps -eo pid,comm,%cpu,%mem --sort=-%cpu --no-headers | head -50",
+                #"""
+                export LC_ALL=C
+                rows=$(ps -eo pid,%cpu,%mem,comm --sort=-%cpu --no-headers) || exit $?
+                printf '%s\n' "$rows" | head -n 50
+                """#,
                 on: server
             )
             guard selectedServerID == server.id, acceptsResult(for: server.id, revision: revision) else { return }
             processes = output.components(separatedBy: .newlines).compactMap { line in
-                let fields = line.split(whereSeparator: { $0.isWhitespace })
-                guard fields.count >= 4,
-                      let pid = Int(fields[0]),
-                      let cpu = Double(fields[2]),
-                      let memory = Double(fields[3]) else { return nil }
-                return RemoteProcessInfo(id: pid, name: String(fields[1]), cpu: cpu, memory: memory)
+                RemoteProcessInfo.parse(line)
             }
         } catch {
             guard selectedServerID == server.id, acceptsResult(for: server.id, revision: revision),
@@ -645,9 +657,13 @@ final class AppState: ObservableObject {
     // MARK: History
 
     func reloadHistory() {
-        if isDemoMode { return }
         guard let serverID = selectedServerID else {
             history = []
+            return
+        }
+        if isDemoMode {
+            let start = (demoHistory.last?.timestamp ?? .now).addingTimeInterval(-historyRange.interval)
+            history = demoHistory.filter { $0.serverID == serverID && $0.timestamp >= start }
             return
         }
         do {
@@ -790,17 +806,25 @@ final class AppState: ObservableObject {
         connectionByServer[server.id] = .connected
         lastRefresh = .now
 
-        let start = Date.now.addingTimeInterval(-24 * 3_600)
-        history = (0..<49).map { index in
-            let phase = Double(index) / 4
-            var metrics = ServerMetrics.demo
-            metrics.timestamp = start.addingTimeInterval(Double(index) * 1_800)
-            metrics.cpuUsage = 0.16 + sin(phase) * 0.07 + (index % 9 == 0 ? 0.16 : 0)
-            metrics.memoryUsed = UInt64(Double(metrics.memoryTotal) * (0.29 + sin(phase / 3) * 0.035))
-            metrics.networkDownloadRate = 800_000 + max(0, sin(phase * 1.3)) * 4_500_000
-            metrics.networkUploadRate = 160_000 + max(0, cos(phase)) * 780_000
+        let latest = ServerMetrics.demo
+        // Five-minute samples for the last day and a coarser archive for the
+        // longer ranges. All ranges share the same timestamps and latest values.
+        let archive = stride(from: 30 * 24, to: 24, by: -1).map { $0 * 3_600 }
+        let recent = stride(from: 24 * 60, through: 0, by: -5).map { $0 * 60 }
+        demoHistory = (archive + recent).map { offset in
+            var metrics = latest
+            if offset > 0 {
+                let phase = Double(offset) / 7_200
+                metrics.timestamp = latest.timestamp.addingTimeInterval(-Double(offset))
+                let burst = pow(max(0, sin(phase * 2.7)), 18) * 0.135
+                metrics.cpuUsage = 0.12 + sin(phase) * 0.05 + sin(phase * 17) * 0.025 + burst
+                metrics.memoryUsed = UInt64(Double(latest.memoryUsed) * (1 + sin(phase / 2) * 0.1 + sin(phase * 9) * 0.014))
+                metrics.networkDownloadRate = 800_000 + max(0, sin(phase * 1.3)) * 4_500_000
+                metrics.networkUploadRate = 160_000 + max(0, cos(phase)) * 780_000
+            }
             return MetricRecord(serverID: server.id, metrics: metrics, trafficUsed: BandwagonTraffic.demo.used)
         }
+        reloadHistory()
         services = [
             ServiceInfo(
                 id: "ssh.service",

@@ -8,69 +8,41 @@ struct PerformanceView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 if let metrics = state.selectedMetrics {
-                    HStack(spacing: 18) {
-                        GaugeMetric(title: "CPU", value: metrics.cpuUsage, detail: "\(metrics.cpuCores) logical cores", tint: .blue)
-                        GaugeMetric(title: "Memory", value: metrics.memoryPercentage, detail: "\(metrics.memoryUsed.byteString) used", tint: .purple)
-                        GaugeMetric(title: "Swap", value: metrics.swapPercentage, detail: "\(metrics.swapUsed.byteString) used", tint: .indigo)
-                    }
-                    HStack {
-                        Text("History")
-                            .font(.title2.weight(.semibold))
-                        Spacer()
-                        RangePicker(range: $state.historyRange)
-                    }
-                    PerformanceChart(records: state.history)
+                    ResourceRow(metrics: metrics)
+                    HistoryOverview(records: state.history, range: $state.historyRange, height: 306)
                     memoryDetails(metrics)
                 } else {
                     ContentUnavailableView("No performance sample", systemImage: "waveform.path.ecg", description: Text("Start monitoring to collect live Linux metrics."))
                 }
             }
-            .padding(28)
+            .padding(24)
         }
+        .background(Color.primary.opacity(0.025))
         .navigationTitle("Performance")
     }
 
     private func memoryDetails(_ metrics: ServerMetrics) -> some View {
-        GroupBox {
-            Grid(alignment: .leading, horizontalSpacing: 36, verticalSpacing: 10) {
-                GridRow { Text("Total").foregroundStyle(.secondary); Text(metrics.memoryTotal.byteString).monospacedDigit() }
-                GridRow { Text("Available").foregroundStyle(.secondary); Text(metrics.memoryAvailable.byteString).monospacedDigit() }
-                GridRow { Text("Cache").foregroundStyle(.secondary); Text(metrics.memoryCache.byteString).monospacedDigit() }
-                GridRow { Text("Buffers").foregroundStyle(.secondary); Text(metrics.memoryBuffers.byteString).monospacedDigit() }
-                GridRow { Text("I/O wait").foregroundStyle(.secondary); Text(metrics.cpuIOWait, format: BWFormat.percentage).monospacedDigit() }
+        VStack(alignment: .leading, spacing: 15) {
+            Text("Memory Details").font(.title3.weight(.semibold))
+            HStack(spacing: 16) {
+                detail("Total", metrics.memoryTotal.byteString)
+                detail("Available", metrics.memoryAvailable.byteString)
+                detail("Cache", metrics.memoryCache.byteString)
+                detail("Buffers", metrics.memoryBuffers.byteString)
+                detail("I/O wait", metrics.cpuIOWait.formatted(BWFormat.percentage))
             }
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } label: {
-            Text("Memory Details")
         }
+        .padding(18)
+        .monitorPanel()
     }
-}
 
-private struct PerformanceChart: View {
-    let records: [MetricRecord]
-
-    private var cpuLabel: String { NSLocalizedString("CPU", comment: "Chart metric") }
-    private var memoryLabel: String { NSLocalizedString("Memory", comment: "Chart metric") }
-    private var metricLabel: String { NSLocalizedString("Metric", comment: "Chart dimension") }
-    private var timeLabel: String { NSLocalizedString("Time", comment: "Chart axis") }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Chart {
-                ForEach(records) { record in
-                    LineMark(x: .value(timeLabel, record.timestamp), y: .value(cpuLabel, record.cpuUsage), series: .value(metricLabel, cpuLabel))
-                        .foregroundStyle(by: .value(metricLabel, cpuLabel))
-                        .interpolationMethod(.catmullRom)
-                    LineMark(x: .value(timeLabel, record.timestamp), y: .value(memoryLabel, record.memoryUsage), series: .value(metricLabel, memoryLabel))
-                        .foregroundStyle(by: .value(metricLabel, memoryLabel))
-                        .interpolationMethod(.catmullRom)
-                }
-            }
-            .chartYScale(domain: 0...1)
-            .chartForegroundStyleScale([cpuLabel: Color.blue, memoryLabel: Color.purple])
-            .frame(height: 300)
+    private func detail(_ label: LocalizedStringKey, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label).foregroundStyle(.secondary)
+            Text(value).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -99,7 +71,7 @@ struct NetworkView: View {
                         }
                     }
                     .padding(22)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .monitorPanel()
 
                     HStack {
                         Text("Transfer Rate")
@@ -107,23 +79,42 @@ struct NetworkView: View {
                         Spacer()
                         RangePicker(range: $state.historyRange)
                     }
-                    TransferSummary(records: state.history)
+                    TransferSummary(records: state.history, range: state.historyRange)
                     Chart {
-                        ForEach(state.history) { record in
+                        ForEach(state.history.chartSamples(limit: 640, value: { $0.networkRX })) { record in
                             LineMark(x: .value(timeLabel, record.timestamp), y: .value(downloadLabel, record.networkRX), series: .value(directionLabel, downloadLabel))
                                 .foregroundStyle(by: .value(directionLabel, downloadLabel))
+                        }
+                        ForEach(state.history.chartSamples(limit: 640, value: { $0.networkTX })) { record in
                             LineMark(x: .value(timeLabel, record.timestamp), y: .value(uploadLabel, record.networkTX), series: .value(directionLabel, uploadLabel))
                                 .foregroundStyle(by: .value(directionLabel, uploadLabel))
                         }
                     }
                     .chartForegroundStyleScale([downloadLabel: Color.blue, uploadLabel: Color.mint])
-                    .frame(height: 320)
+                    .chartXAxis {
+                        AxisMarks(values: .automatic(desiredCount: 6)) {
+                            AxisGridLine()
+                            AxisValueLabel(anchor: .top)
+                        }
+                    }
+                    .chartYAxis {
+                        AxisMarks { mark in
+                            AxisGridLine()
+                            AxisValueLabel(anchor: .leading) {
+                                if let rate = mark.as(Double.self) { Text(rate.rateString) }
+                            }
+                        }
+                    }
+                    .frame(height: 280)
+                    .padding(18)
+                    .monitorPanel()
                 } else {
                     ContentUnavailableView("No network sample", systemImage: "arrow.up.arrow.down", description: Text("Start monitoring to calculate transfer rates."))
                 }
             }
-            .padding(28)
+            .padding(24)
         }
+        .background(Color.primary.opacity(0.025))
         .navigationTitle("Network")
     }
 
@@ -144,27 +135,33 @@ struct NetworkView: View {
     }
 }
 
-private struct RangePicker: View {
+struct RangePicker: View {
     @Binding var range: HistoryRange
 
     var body: some View {
         Picker("History Range", selection: $range) {
-            ForEach(HistoryRange.allCases) { Text($0.localizedTitle).tag($0) }
+            ForEach(HistoryRange.allCases) { interval in
+                Text(verbatim: interval.rawValue).tag(interval)
+                    .help(Text(interval.localizedTitle))
+                    .accessibilityLabel(Text(interval.localizedTitle))
+            }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .frame(width: 280)
+        .controlSize(.small)
+        .fixedSize()
     }
 }
 
 private struct TransferSummary: View {
     let records: [MetricRecord]
+    let range: HistoryRange
 
     var body: some View {
         HStack(spacing: 18) {
-            summary("Last hour", records: filtered(since: 3_600))
-            summary("24 hours", records: filtered(since: 24 * 3_600))
-            summary("Loaded range", records: records)
+            if range.interval > 3_600 { summary("Last hour", records: filtered(since: 3_600)) }
+            if range.interval > 86_400 { summary("24 hours", records: filtered(since: 86_400)) }
+            summary(range.localizedTitle, records: records)
         }
     }
 
@@ -184,7 +181,7 @@ private struct TransferSummary: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .monitorPanel()
     }
 
     private func integrated(_ records: [MetricRecord]) -> (download: Double, upload: Double) {
@@ -221,9 +218,7 @@ struct TrafficView: View {
                             .font(.system(size: 40, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                     }
-                    ProgressView(value: traffic.usagePercentage)
-                        .controlSize(.large)
-                        .tint(traffic.usagePercentage >= 0.8 ? .orange : .green)
+                    UsageBar(value: traffic.usagePercentage, tint: traffic.usagePercentage >= 0.8 ? .orange : .green)
                     HStack {
                         Label("\(traffic.remaining.byteString) remaining", systemImage: "gauge.with.dots.needle.33percent")
                         Spacer()
@@ -233,6 +228,9 @@ struct TrafficView: View {
 
                     Divider().padding(.vertical, 8)
                     forecastPanel(traffic)
+                    if let issue = state.selectedTrafficIssue {
+                        TrafficIssueCard(message: issue, hasCachedData: true)
+                    }
                 } else if let traffic = state.selectedAWSTraffic {
                     AWSTrafficSection(traffic: traffic, issue: state.selectedTrafficIssue)
                 } else if let traffic = state.selectedCloudTraffic, let server = state.selectedServer {
@@ -262,7 +260,7 @@ struct TrafficView: View {
     }
 
     private func forecastPanel(_ traffic: BandwagonTraffic) -> some View {
-        let daily = TrafficForecaster.dailyUsage(samples: state.history.map { ($0.timestamp, $0.trafficUsed) })
+        let daily = state.history.dailyTraffic
         let forecast = TrafficForecaster.forecast(current: traffic, recentDailyUsage: daily)
         return VStack(alignment: .leading, spacing: 14) {
             Text("Forecast")

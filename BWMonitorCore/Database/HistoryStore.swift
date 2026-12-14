@@ -1,6 +1,51 @@
 import Foundation
 import SwiftData
 
+extension Array {
+    /// Downsample a chronological series for display only. Keep both endpoints
+    /// and the first low and high in each bucket, in their original order.
+    func chartSamples<Value: Comparable>(limit: Int, value: (Element) -> Value) -> [Element] {
+        guard limit > 0 else { return [] }
+        guard count > limit else { return self }
+        let lastIndex = count - 1
+        guard limit > 1 else { return [self[lastIndex]] }
+        guard limit > 2 else { return [self[0], self[lastIndex]] }
+
+        // A three-point budget fits only the peak between the endpoints.
+        let buckets = Swift.max(1, (limit - 2) / 2)
+        let width = (count - 2) / buckets
+        let remainder = (count - 2) % buckets
+        var result = [self[0]]
+        result.reserveCapacity(limit)
+        var start = 1
+        for bucket in 0..<buckets {
+            let end = start + width + (bucket < remainder ? 1 : 0)
+            var low = start, high = start
+            var minimum = value(self[start])
+            var maximum = minimum
+            for index in (start + 1)..<end {
+                let sample = value(self[index])
+                if sample < minimum {
+                    minimum = sample
+                    low = index
+                } else if sample > maximum {
+                    maximum = sample
+                    high = index
+                }
+            }
+            if limit == 3 || low == high {
+                result.append(self[high])
+            } else {
+                result.append(self[Swift.min(low, high)])
+                result.append(self[Swift.max(low, high)])
+            }
+            start = end
+        }
+        result.append(self[lastIndex])
+        return result
+    }
+}
+
 @Model
 public final class MetricRecord {
     @Attribute(.unique) public var id: UUID
@@ -31,6 +76,18 @@ public final class MetricRecord {
         load1 = metrics.load1
         load5 = metrics.load5
         load15 = metrics.load15
+    }
+}
+
+extension Array where Element == MetricRecord {
+    /// HistoryStore returns chronological records. Forecasts only need the two
+    /// nonzero endpoints, even when the chart displays an entire month.
+    var dailyTraffic: [UInt64] {
+        guard let first = first(where: { $0.trafficUsed > 0 }),
+              let last = last(where: { $0.trafficUsed > 0 }) else { return [] }
+        return TrafficForecaster.dailyUsage(samples: [
+            (first.timestamp, first.trafficUsed), (last.timestamp, last.trafficUsed)
+        ])
     }
 }
 

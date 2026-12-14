@@ -19,8 +19,11 @@ struct BWMonitorApp: App {
                 .disabled(state.isDemoMode)
             }
             CommandGroup(after: .sidebar) {
-                Button("Refresh") { Task { await state.refreshAll() } }
-                    .keyboardShortcut("r", modifiers: .command)
+                if state.selection != .files {
+                    Button("Refresh") { Task { await state.refreshAll() } }
+                        .keyboardShortcut("r", modifiers: .command)
+                        .disabled(state.isDemoMode || state.selectedServer == nil || state.isRefreshing)
+                }
             }
         }
 

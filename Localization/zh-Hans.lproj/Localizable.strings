@@ -483,3 +483,23 @@
 "The provider returned an unreadable traffic response." = "无法读取平台返回的流量数据。";
 "The provider has not published traffic counters yet. Try refreshing later." = "平台尚未提供流量计数，请稍后刷新。";
 "Provider API returned HTTP %d. Check the token, instance ID, and read permissions." = "平台 API 返回 HTTP %d，请检查令牌、实例 ID 和读取权限。";
+
+/* Dashboard and file browser */
+"Filter by name" = "按名称筛选";
+"Clear filter" = "清除筛选";
+"No matching files" = "没有匹配的文件";
+"Copy Path" = "复制路径";
+"Name" = "名称";
+"Size" = "大小";
+"Modified" = "修改时间";
+"%d of %d items" = "显示 %1$d / %2$d 项";
+"Show hidden files" = "显示隐藏文件";
+"Hide hidden files" = "不显示隐藏文件";
+"Demo" = "演示";
+"Resource History" = "资源趋势";
+"Copy Server ID" = "复制服务器 ID";
+"Copy Host" = "复制主机地址";
+"No samples in this range" = "这段时间内没有采样数据";
+"Sampled at %@" = "采样于 %@";
+"No swap" = "未配置交换空间";
+"Copy Status Command" = "复制状态查询命令";

@@ -17,15 +17,18 @@ struct ServersView: View {
                     ServerRow(
                         server: server,
                         connection: state.connectionByServer[server.id] ?? .idle,
-                        trusted: state.ssh.isTrusted(server)
+                        trusted: state.isDemoMode || state.ssh.isTrusted(server)
                     )
                     .tag(server.id)
                     .contextMenu {
-                        Button("Edit…") { state.edit(server) }
+                        ServerCopyActions(server: server)
+                        Divider()
+                        Button("Edit…") { state.edit(server) }.disabled(state.isDemoMode)
                         Button("Open in Terminal") { state.openInExternalTerminal(server) }
                             .disabled(!state.ssh.isTrusted(server) || state.isDemoMode)
                         Divider()
                         Button("Delete…", role: .destructive) { deletingServer = server }
+                            .disabled(state.isDemoMode)
                     }
                 }
             }
@@ -34,10 +37,11 @@ struct ServersView: View {
         .toolbar {
             ToolbarItemGroup {
                 Button("Add Server", systemImage: "plus") { state.addServer() }
+                    .disabled(state.isDemoMode)
                 Button("Edit Server", systemImage: "pencil") {
                     if let server = state.selectedServer { state.edit(server) }
                 }
-                .disabled(state.selectedServer == nil)
+                .disabled(state.selectedServer == nil || state.isDemoMode)
             }
         }
         .alert("Delete Server?", isPresented: Binding(
