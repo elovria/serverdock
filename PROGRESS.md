@@ -5,6 +5,8 @@
 - 用户追加 Windows 与 Linux 版本。目标是在同一仓库交付可启动桌面包、真实 SSH / SFTP、监控与 Agent 命令行，继续完成 Apple 端 1.5.5 的演示与 GitHub 发布。
 - 验证环境为 Windows 11 ARM64 与 Ubuntu 26.04 ARM64 虚拟机，两台最初均关机。使用隔离数据、临时目录和回环测试服务，分别记录实际运行、架构与安装限制。
 - 新版在 `ServerDockDesktop/` 开发，使用 Go、Wails 和嵌入式前端。已交叉编译 Linux / Windows ARM64 图形验证程序。Ubuntu 隔离 Xvfb 会话内已实测本机窗口、WebKit 与 Go 双向调用。Linux 临时工具仅在独立测试目录解包。预览版单独发布，Mac 继续使用稳定通道。
+- Windows / Linux 共用 Go 核心已完成主机指纹确认、凭据系统存储与仅会话选项、交互式 SSH、Linux 指标、SFTP 文件传输及四家流量接口。Mac 的 Go 竞态检测连续两轮通过，Ubuntu ARM64 上 11 项测试通过，包括真实 /proc、临时 SSH / SFTP、改指纹拒连、二进制往返、同名保留和中途取消清理。四家云 API 使用固定响应，未接入真实账号。接续开发 CLI、图形界面及打包。
+- 核心作为单独提交先推送工作分支，Windows 与 Linux 的预览成品验证后再同步至 main。
 
 ## 2026-12-14 · GitHub 项目主页与演示
 

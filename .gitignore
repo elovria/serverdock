@@ -5,3 +5,11 @@ xcuserdata/
 .DS_Store
 outputs/
 work/
+
+# Desktop build products
+ServerDockDesktop/frontend/node_modules/
+ServerDockDesktop/frontend/dist/
+ServerDockDesktop/*.syso
+ServerDockDesktop/*.exe
+ServerDockDesktop/ServerDock
+ServerDockDesktop/frontend/test-results/
