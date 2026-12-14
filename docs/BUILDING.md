@@ -2,6 +2,29 @@
 
 [中文首页](../README.md) · [English](#english)
 
+## Windows 与 Linux
+
+[ServerDockDesktop](../ServerDockDesktop) 使用 Go、Wails、React 和 TypeScript。构建机需要 Go 1.26 或更新版本、Node.js 24 或更新版本、npm 和 Python 3.10+。Windows 可把下方的 `python3` 换为 `py -3`。
+
+```sh
+git clone https://github.com/elovria/serverdock.git
+cd serverdock/ServerDockDesktop
+python3 packaging/build.py --platform windows --arch amd64
+python3 packaging/build.py --platform linux --arch arm64 --reuse-ui
+```
+
+直接运行 `python3 packaging/build.py` 一次生成全部 6 个包和校验表，默认输出到项目根目录的 `outputs/1.6.0-preview.1/`。它会执行 `npm ci`、前端测试与生产构建，将 UI 静态资源嵌入 GUI。Windows 使用固定版本 go-winres 生成图标和版本资源。Linux 使用 GTK 4、WebKitGTK 6.0 和 Wails 的 purego 构建。`--reuse-ui` 只适合当前端产物和源代码一致时使用。每次运行写出本次所选包的校验表。
+
+```sh
+go test -race ./internal/...
+go vet ./internal/...
+cd frontend
+npm test
+npm run build
+```
+
+Go 核心测试使用临时回环 SSH 服务器。Windows 下可用 `go test ./internal/...` 代替需要本机 C 工具链的竞态检测。应用层测试在完成前端构建后运行。Linux 使用 `CGO_ENABLED=0 go test -tags production,purego ./...`，Windows 使用 `go test -tags production ./...`。[持续集成](../.github/workflows/desktop.yml) 会在独立的 Windows 和 Linux x64 环境验证 CLI 和图形窗口。参见[安装与系统依赖](DESKTOP.md)。
+
 ## Apple 平台
 
 使用完整 Xcode。以下命令已在 Xcode 27.2 中验证，Swift 包采用 Swift 6。若 Xcode 位于其他目录，请相应修改 `DEVELOPER_DIR`。
@@ -53,6 +76,7 @@ xcodebuild -project ServerDockIOS.xcodeproj -scheme ServerDockIOS \
 
 | 目录 | 职责 |
 | --- | --- |
+| [ServerDockDesktop](../ServerDockDesktop) | Windows / Linux 桌面版、Agent CLI、Go 核心和打包脚本 |
 | [ServerDockApp](../ServerDockApp) | Mac 仪表盘、菜单栏、终端、文件与应用更新 |
 | [ServerDockCore](../ServerDockCore) | 服务器模型、SSH、监控、历史记录、API、CLI |
 | [ServerDockWidget](../ServerDockWidget) | 小组件、服务器选择和快照展示 |
@@ -62,6 +86,8 @@ xcodebuild -project ServerDockIOS.xcodeproj -scheme ServerDockIOS \
 工程、源码、模块和 Scheme 使用 ServerDock 名称。旧版 Bundle ID、数据目录、钥匙串服务、小组件标识和部分环境变量使用历史兼容值，改名时请勿批量替换。
 
 ## English
+
+For **Windows and Linux**, enter `ServerDockDesktop` with Go 1.26+, Node 24+, npm and Python 3.10+ installed. Run `python3 packaging/build.py` to test and embed the UI, build both architectures, collect dependency notices and produce ZIP, tar.gz and deb packages plus SHA256SUMS.txt in `outputs/1.6.0-preview.1/`. Select a single target with `--platform windows --arch amd64` or `--platform linux --arch arm64`. See the [native test workflow](../.github/workflows/desktop.yml) and the [desktop guide](DESKTOP.md#english).
 
 The commands above were verified using Xcode 27.2. Use the full Xcode developer directory. Build the `ServerDock` scheme in `ServerDock.xcodeproj` for macOS 15 or later. Run `swift test` for the core suite. Set the four optional `BWMONITOR_TEST_SSH_*` variables only for an isolated SSH fixture.
 

@@ -2,6 +2,8 @@
 
 [中文首页](../README.md) · [English](#english) · [操作演示](GALLERY.md) · [Agent CLI](CLI.md)
 
+Windows 和 Linux 预览版请参阅[安装、主机指纹、文件操作和快捷键](DESKTOP.md)。以下说明面向 Apple 客户端。
+
 ## 第一次连接
 
 1. 在“服务器”中添加一台 Linux 主机，填写名称、地址、SSH 端口和用户名。服务商决定可用的月流量接口，普通 SSH 功能不需要云平台凭据。
@@ -51,6 +53,8 @@ Mac 终端支持交互式会话。移动端“终端”每次执行一条 SSH �
 Mac 可在“ServerDock → 检查更新”或设置里的软件更新入口检查 GitHub Releases。自动检查默认开启。更新器会使用发布说明里的 DMG 摘要并检查应用签名。如果当前应用所在目录不可写，请通过安装包手动更新。Mac 界面支持简体中文和英文，可在系统的“语言与地区”中单独指定。
 
 ## English
+
+For Windows and Linux, see the [desktop guide](DESKTOP.md#english). The following instructions cover Apple clients.
 
 Add a Linux host with an SSH user and port. Compare the host key with an independent SHA256 fingerprint before accepting it. Stop if a trusted key changes unexpectedly. The Mac app can use existing keys, create a dedicated key, install its public key on an authorized server or use password authentication. Test the connection before saving.
 

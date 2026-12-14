@@ -16,6 +16,8 @@
 - 桌面版提交 `2b8d35d` 已推送。GitHub x64 Windows 构建、测试、CLI 和实际启动通过。Ubuntu 24.04 x64 构建与测试通过，GUI 启动时 WebKitGTK 的 bwrap 报 uid map 权限错误。按 Ubuntu 发行说明附带安装版可选 AppArmor 配置，只匹配 `/usr/lib/serverdock/ServerDock`，由管理员按需启用。保留系统策略和 WebKit 沙箱。Ubuntu 26.04 ARM64 上仅检查配置语法，未加载策略。接续在 GitHub 的临时 Ubuntu 24.04 运行器上验证。
 - `d0bf394` 已推送。第二轮 Windows x64 通过。Linux 在中断上传测试发现竞态，SFTP 文件已经创建，句柄确认包尚未到达时关连接可能留下临时文件。修复后先停源文件读取，给已经发出的创建请求 750 毫秒完成关闭，超时则重新验证主机并只尝试删除本次随机临时名。新增 40 和 900 毫秒延迟回包测试，覆盖正常收尾与超时断连。
 - Ubuntu ARM64 连续 300 次中途取消、6 轮延迟回包、15 项核心测试全部通过，Windows ARM64 14 项核心测试通过，跳过原生 Linux 采样和系统未授权的符号链接子项。Mac Go 竞态检测及 vet 通过。将更新工作分支并重跑 GitHub 两个 x64 环境。
+- [GitHub Actions 49304239309](https://github.com/elovria/serverdock/actions/runs/49304239309) 已在 `d1da660` 全部通过。Windows x64 与 Ubuntu 24.04 x64 均完成构建、测试、打包、CLI 和桌面启动检查。临时 Ubuntu 运行器通过 dpkg 安装 deb 后为软件单独加载可选 AppArmor 配置，WebKit 首屏渲染正常。没有更改用户电脑的策略。
+- 用 `git archive` 导出 `d1da660` 的全新源码，重新构建六个包。Windows ARM64 系统实测两个架构 ZIP 的界面与 CLI，Ubuntu 复核两组 deb 和 tar.gz、桌面菜单和 apt 模拟安装。两个 Linux 架构的 CLI 分别通过 19 次回环 SSH / SFTP 验证。中英文首页、说明、20 个媒体文件和 125 个相对链接已检查。新录像来自 Ubuntu 的离线窗口，1190 × 800、23.64 秒。预览文件与校验表在 `outputs/1.6.0-preview.1/`。本次更新快进到两个分支，后续公开独立预览并回读下载。
 
 ## 2026-12-14 · GitHub 项目主页与演示
 

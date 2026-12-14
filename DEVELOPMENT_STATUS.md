@@ -1,5 +1,12 @@
 # ServerDock Development Status
 
+## 1.6.0-preview.1 · Windows and Linux
+
+- [Desktop setup](docs/DESKTOP.md), [recording and screenshots](docs/GALLERY.md), [packaging](ServerDockDesktop/packaging/build.py) and [native x64 checks](.github/workflows/desktop.yml).
+- The Go client shares trust records and credentials between the GUI and the JSON CLI on each computer. It supports live Linux metrics, local trends, provider usage, read-only inventory, interactive SSH and single-file SFTP.
+- Verified Windows 11 and Ubuntu 26.04 on ARM64. Windows x64 also ran under Windows on Arm. Linux x64 CLI exercised local OpenSSH under QEMU. GitHub Actions verified Windows x64 and the installed Linux x64 app on Ubuntu 24.04 with the optional AppArmor profile. Provider requests use test fixtures.
+- Both platforms have unsigned preview packages. The Mac updater stays on the stable release.
+
 ## 1.5.5 / build 21
 
 - [Mac and mobile tour](docs/GALLERY.md), [usage](docs/USAGE.md), [JSON CLI](docs/CLI.md) and [build instructions](docs/BUILDING.md).
