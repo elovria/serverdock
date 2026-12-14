@@ -7,7 +7,7 @@
 ServerDock 是原生 macOS / iOS 服务器监控与 SSH 应用。Mac 使用系统 OpenSSH，
 iPhone / iPad 通过原生 SSH 客户端直接连接 Linux 服务器，并支持安全文件传输。
 
-项目主页：https://github.com/Mujh05/BWMonitor
+项目主页：https://github.com/elovria/serverdock
 
 ### 功能
 
@@ -70,10 +70,10 @@ Mac 的目录列表需要服务器有 GNU `find`；iOS 通过 SFTP 列目录。
 
 1. **主机密钥**：点“检查主机密钥”，核对指纹后点“信任”。如需确认，可在
    服务商的网页控制台运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
-   对比。之后主机密钥一旦变化，BWMonitor 会拒绝连接。
+   对比。之后主机密钥一旦变化，ServerDock 会拒绝连接。
 2. **登录方式**：
    - **SSH 密钥**（推荐）：可以直接用 `~/.ssh` 里已有的密钥、选择其他密钥
-     文件、粘贴私钥，或者让 BWMonitor 创建自己的密钥。如果服务器上还没有
+     文件、粘贴私钥，或者让 ServerDock 创建自己的密钥。如果服务器上还没有
      这个公钥，点“安装到服务器…”，输入一次服务器密码即可自动添加到
      `~/.ssh/authorized_keys`，已有的密钥不受影响。带私钥密码的密钥也能
      用于后台监控。
@@ -81,34 +81,35 @@ Mac 的目录列表需要服务器有 GNU `find`；iOS 通过 SFTP 列目录。
      并改用密钥登录。
 3. 点“测试连接”确认能登录，然后保存。监控会自动开始。
 
-BWMonitor 自己创建的密钥保存在
+ServerDock 自己创建的密钥保存在
 `~/Library/Application Support/BWMonitor/Keys/`，和 `~/.ssh` 里的密钥一样
 只有你的用户账户能读取；在**设置 → 安全**里可以拷贝它的公钥。
 
 ### 安全
 
 - 密码和私钥密码只保存在钥匙串中，并且只保留当前登录方式需要的那一项。
-- ssh 需要密码时，通过 BWMonitor 自带的 askpass 程序向正在运行的 BWMonitor
-  索取；密码不会出现在命令行、环境变量、文件或终端输出里。只有 BWMonitor
+- ssh 需要密码时，通过 ServerDock 自带的 askpass 程序向正在运行的 ServerDock
+  索取；密码不会出现在命令行、环境变量、文件或终端输出里。只有 ServerDock
   自己启动的 ssh 才能拿到。
 - 监控期间每台服务器保持一个 SSH 连接，不会每隔几秒重新登录。登录失败时
-  BWMonitor 会停止重试，避免服务器因多次失败而屏蔽你的 IP。
+  ServerDock 会停止重试，避免服务器因多次失败而屏蔽你的 IP。
 
 ### 安装
 
-从 [Releases](https://github.com/Mujh05/BWMonitor/releases/latest)
+从 [Releases](https://github.com/elovria/serverdock/releases/latest)
 下载 `ServerDock-<版本>-arm64.dmg`，打开后把 ServerDock 拖进 Applications 即可。
-签名版可直接运行；小组件需在桌面右键 → 编辑小组件 → 添加。
+1.5.5 使用 Apple Development 签名，未经 Apple 公证，macOS 可能阻止打开。也可以用自己的签名从源码构建。
+小组件可在桌面右键 → 编辑小组件 → 添加。
 
 ### 命令行与 AI 接口
 
 安装终端命令（只需执行一次）：
 
 ```sh
-/Applications/ServerDock.app/Contents/MacOS/BWMonitor --cli install-cli
+/Applications/ServerDock.app/Contents/MacOS/ServerDock --cli install-cli
 ```
 
-之后可直接使用：
+以上是 1.5.5 及新版的路径。旧版应用包里的可执行文件名为 `BWMonitor`。之后可直接使用：
 
 ```sh
 serverdock help --json
@@ -170,21 +171,21 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 
 ### 更新
 
-BWMonitor 每天在后台检查一次 GitHub Releases，没有新版本时不打扰。有新版本时，
-侧边栏和菜单栏窗口会出现提示，点“立即更新”即可：BWMonitor 会下载安装包，
+ServerDock 每天在后台检查一次 GitHub Releases，没有新版本时不打扰。有新版本时，
+侧边栏和菜单栏窗口会出现提示，点“立即更新”即可：ServerDock 会下载安装包，
 核对更新说明里的 SHA-256 和签名，原地替换自己，然后重新打开，服务器和设置
-都保持不变。也可以在菜单 **BWMonitor → 检查更新…** 或
+都保持不变。也可以在菜单 **ServerDock → 检查更新…** 或
 **设置 → 关于 → 软件更新**里手动检查。
 
 1.2 起才能自动更新；1.1 及更早的版本需要手动安装一次 1.2。
-如果 BWMonitor 所在位置无法替换（比如直接从安装包里运行），会改为打开新版本的
+如果 ServerDock 所在位置无法替换（比如直接从安装包里运行），会改为打开新版本的
 安装包，把它拖进“应用程序”即可。
 
 ### 构建
 
 ```sh
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project BWMonitor.xcodeproj -scheme BWMonitor \
+  xcodebuild -project ServerDock.xcodeproj -scheme ServerDock \
   -configuration Debug -derivedDataPath .build/DerivedData.noindex \
   CODE_SIGNING_ALLOWED=NO build
 ```
@@ -211,8 +212,8 @@ BWMONITOR_TEST_SSH_USER=$USER BWMONITOR_TEST_SSH_KEY=/path/to/key swift test
 
 ### 语言
 
-BWMonitor 跟随 macOS 的语言设置。如只想给 BWMonitor 单独指定语言，
-打开**系统设置 → 通用 → 语言与地区 → 应用程序**，添加 BWMonitor 后
+ServerDock 跟随 macOS 的语言设置。如只想给 ServerDock 单独指定语言，
+打开**系统设置 → 通用 → 语言与地区 → 应用程序**，添加 ServerDock 后
 选择中文或英文。
 
 ---
@@ -223,7 +224,7 @@ ServerDock is a native macOS and iOS server monitoring and SSH app. It collects
 Linux metrics, browses remote folders, and transfers files over SSH/SFTP. macOS
 uses system OpenSSH; iOS connects directly through Citadel, without a Mac relay.
 
-Project home: https://github.com/Mujh05/BWMonitor
+Project home: https://github.com/elovria/serverdock
 
 ### Features
 
@@ -255,11 +256,11 @@ Choose **Servers > Add Server**, enter the host, port, and user name, then:
 
 1. **Host Key**: click Check Host Key, compare the fingerprint, and click
    Trust. To be sure, run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
-   in your provider's web console. BWMonitor refuses to connect if the key
+   in your provider's web console. ServerDock refuses to connect if the key
    ever changes.
 2. **Sign-In**:
    - **SSH Key** (recommended): use a key from `~/.ssh`, choose another key
-     file, paste a private key, or let BWMonitor create its own key. If the
+     file, paste a private key, or let ServerDock create its own key. If the
      server does not have the public key yet, click Install on Server… and
      enter the server password once; the key is added to
      `~/.ssh/authorized_keys` and existing keys are kept. Keys protected by a
@@ -268,7 +269,7 @@ Choose **Servers > Add Server**, enter the host, port, and user name, then:
      key, installs it, and switches the server to key login in one step.
 3. Click Test Connection, then Save. Monitoring starts automatically.
 
-Keys that BWMonitor creates live in
+Keys that ServerDock creates live in
 `~/Library/Application Support/BWMonitor/Keys/`; like the keys in `~/.ssh`,
 only your user account can read them. Copy the public key from
 **Settings > Security**.
@@ -277,29 +278,29 @@ only your user account can read them. Copy the public key from
 
 - Passwords and passphrases are kept only in the Keychain, and only the ones
   the chosen sign-in method needs.
-- When ssh needs a secret, BWMonitor's askpass helper asks the running app for
+- When ssh needs a secret, ServerDock's askpass helper asks the running app for
   it. Secrets never appear in command lines, environment variables, files, or
-  terminal output, and only ssh processes started by BWMonitor can get them.
+  terminal output, and only ssh processes started by ServerDock can get them.
 - Monitoring keeps one SSH connection per server instead of logging in every
-  few seconds. After a rejected login BWMonitor stops retrying, so the server
+  few seconds. After a rejected login ServerDock stops retrying, so the server
   does not block your IP address for repeated failures.
 
 ### Install
 
 Download `ServerDock-<version>-arm64.dmg` from
-[Releases](https://github.com/Mujh05/BWMonitor/releases/latest), open it, and
-drag ServerDock into Applications. The signed build runs directly; to use the
-widget, right-click the desktop → Edit Widgets → add BWMonitor.
+[Releases](https://github.com/elovria/serverdock/releases/latest), open it, and
+drag ServerDock into Applications. Version 1.5.5 is signed with Apple Development and is not notarized. macOS may block it. You can also build with your own signing identity. To use the
+widget, right-click the desktop → Edit Widgets → add ServerDock.
 
 ### Command-line and AI interface
 
 Install the terminal command once:
 
 ```sh
-/Applications/ServerDock.app/Contents/MacOS/BWMonitor --cli install-cli
+/Applications/ServerDock.app/Contents/MacOS/ServerDock --cli install-cli
 ```
 
-Then use it directly:
+The executable in versions before 1.5.5 is named `BWMonitor`. Then use it directly:
 
 ```sh
 serverdock help --json
@@ -331,23 +332,23 @@ no remote exit code. Treat remote command output as potentially sensitive.
 
 ### Updates
 
-BWMonitor checks GitHub Releases once a day in the background and stays quiet
+ServerDock checks GitHub Releases once a day in the background and stays quiet
 unless there is a new version. Then a reminder appears in the sidebar and the
-menu bar window; click Update Now and BWMonitor downloads the installer, checks
+menu bar window; click Update Now and ServerDock downloads the installer, checks
 its SHA-256 from the release notes and its signature, replaces itself in place,
 and reopens, keeping your servers and settings. You can also check from
-**BWMonitor > Check for Updates…** or **Settings > About > Software Update**.
+**ServerDock > Check for Updates…** or **Settings > About > Software Update**.
 
 Automatic updates start with 1.2; install 1.2 by hand once if you have 1.1 or
-earlier. If BWMonitor cannot be replaced where it is (for example when it runs
-from the installer), the new installer opens instead; drag BWMonitor into
+earlier. If ServerDock cannot be replaced where it is (for example when it runs
+from the installer), the new installer opens instead; drag ServerDock into
 Applications.
 
 ### Build
 
 ```sh
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project BWMonitor.xcodeproj -scheme BWMonitor \
+  xcodebuild -project ServerDock.xcodeproj -scheme ServerDock \
   -configuration Debug -derivedDataPath .build/DerivedData.noindex \
   CODE_SIGNING_ALLOWED=NO build
 ```
@@ -375,6 +376,6 @@ With unsigned builds, macOS asks again for Keychain access after every rebuild.
 
 ### Language
 
-BWMonitor follows the language selected by macOS. To choose a language only for
-BWMonitor, open **System Settings > General > Language & Region > Applications**,
-add BWMonitor, then select English or Simplified Chinese.
+ServerDock follows the language selected by macOS. To choose a language only for
+ServerDock, open **System Settings > General > Language & Region > Applications**,
+add ServerDock, then select English or Simplified Chinese.

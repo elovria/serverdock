@@ -74,7 +74,7 @@ Historical verification below applies to the stated older releases.
 ## Implemented
 
 - [x] Multiple VPS model and server editor
-- [x] In-app SSH setup: host-key check and trust, key picker (BWMonitor's own key, keys in `~/.ssh`, SSH agent, key file, pasted key), key creation, public-key installation with the server password, one-step "Set Up Key Login", and a connection test with specific fixes
+- [x] In-app SSH setup: host-key check and trust, key picker (ServerDock's own key, keys in `~/.ssh`, SSH agent, key file, pasted key), key creation, public-key installation with the server password, one-step "Set Up Key Login", and a connection test with specific fixes
 - [x] Keychain storage for KiwiVM API key, SSH password, and key passphrase; only the secrets the sign-in method needs are kept
 - [x] Askpass helper: saved passwords and passphrases reach ssh through a private socket to the running app, for monitoring and the terminal alike
 - [x] KiwiVM `getServiceInfo` client, traffic reset date, and `monthly_data_multiplier`
@@ -92,7 +92,7 @@ Historical verification below applies to the stated older releases.
 - [x] Launch at login with `SMAppService`; optional automatic monitoring at launch
 - [x] Light, dark, and system appearance
 - [x] English and Simplified Chinese localization for the app, menu bar, alerts, errors, and Widget
-- [x] Custom app icon (`BWMonitor.icns`) bundled with the app
+- [x] Custom app icon (`ServerDock.icns`) bundled with the app
 - [x] Self-update from GitHub Releases (1.2): daily background check, a reminder in the sidebar and menu bar window, "Check for Updates…" in the app menu, and "Update Now", which downloads the DMG, verifies it, replaces the app in place, and reopens it
 - [x] ServerDock 1.4 name and dual `serverdock`/`bwmonitor` JSON CLI compatibility
 
@@ -126,9 +126,9 @@ Also: failed logins were retried every few seconds; `LC_ALL` was not exported; C
 ## Security boundaries
 
 - Secrets are never stored in UserDefaults, JSON, SwiftData, or App Group data.
-- Only the app process reads the Keychain. The askpass socket answers only BWMonitor's own helper, started by the system `ssh`/`ssh-keygen`, started by the app.
+- Only the app process reads the Keychain. The askpass socket answers only ServerDock's own helper, started by the system `ssh`/`ssh-keygen`, started by the app.
 - Host keys must be verified and trusted before SSH commands or terminal sessions run. A changed host key blocks the connection instead of silently replacing the saved key.
-- Keys created by BWMonitor are files only the user can read, like keys in `~/.ssh`.
+- Keys created by ServerDock are files only the user can read, like keys in `~/.ssh`.
 - Demo mode is offline and disables refresh, monitoring, and terminal connection actions.
 
 ## Verification performed

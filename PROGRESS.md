@@ -8,6 +8,8 @@
 - 1.5.5 的本机运行版本包含此前本地验证的 1.5.4 监控、钥匙串和小组件修复。本次发布将这些修复与测试一起纳入版本库，保留旧版内部标识，主应用和扩展统一为 1.5.5（21）。
 - 改名前已通过 macOS 签名 Release 构建、临时回环 SSH 在内的 26 项 XCTest 与 110 项 Swift Testing，并增加新地址、双安装包摘要解析回归测试。iOS 26.5 模拟器在禁用签名时两项 Keychain 测试失败，恢复默认模拟器签名后 4 项通过。
 - 用户补充要求统一工程文件名。下一步更名 Mac Xcode 工程、目录、Scheme、Swift 模块、资源及测试，同步 iOS 引用，回归旧命令与更新兼容性，重新构建后再发布。
+- 工程已统一为 `ServerDock.xcodeproj`、`ServerDockApp`、`ServerDockCore`、`ServerDockWidget` 和 `Tests/ServerDockCoreTests`。Swift Package、Scheme、资源、iOS 引用及构建产物同步更新。Mac 保留原 Bundle ID、App Group、历史数据库、钥匙串服务、旧小组件 kind 与旧启动命令的相对链接。命令安装器只更新匹配本应用生成格式的脚本。
+- 更名后签名 Release 构建、主程序与扩展的深度验证、两种可执行路径的版本和帮助比对、含回环 SSH 的 26 项 XCTest 与 111 项 Swift Testing、4 项 iPhone 模拟器测试均通过。`49847e5` 已推送工作分支。本组以快进方式同步 main，后续继续处理演示、文档与发布包。
 
 ## 2026-12-14 · macOS 与 Agent 操作体验
 

@@ -2,20 +2,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "BWMonitor",
+    name: "ServerDock",
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "BWMonitorCore", targets: ["BWMonitorCore"])
+        .library(name: "ServerDockCore", targets: ["ServerDockCore"])
     ],
     targets: [
         .target(
-            name: "BWMonitorCore",
-            path: "BWMonitorCore"
+            name: "ServerDockCore",
+            path: "ServerDockCore"
         ),
         .testTarget(
-            name: "BWMonitorCoreTests",
-            dependencies: ["BWMonitorCore"],
-            path: "Tests/BWMonitorCoreTests"
+            name: "ServerDockCoreTests",
+            dependencies: ["ServerDockCore"],
+            path: "Tests/ServerDockCoreTests"
         )
     ]
 )
